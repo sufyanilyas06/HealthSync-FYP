@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HealthSync — Complete UI Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--t50:#f0f9fb;--t100:#e4f0f3;--t200:#b8d7df;--t300:#8bbec8;--t400:#5ba3b2;--t500:#3a8fa0;--t600:#2b7a8c;--t700:#1f7a8c;--t800:#165b6a;--t900:#0d3b44;--s500:#3d9970;--s100:#e8f5e9;--s700:#2d7a56;--w500:#e6a23c;--w100:#fff3e0;--w700:#b0782c;--e500:#c44d4d;--e100:#ffebee;--e700:#9a3333;--n50:#f8fafa;--n100:#f0f3f4;--n200:#e0e6e8;--n300:#c8d2d4;--n400:#a8b5b8;--n500:#8a9a9e;--n600:#6b7d83;--n700:#4a5d64;--n800:#2d4a53;--n900:#1a2e35;--wh:#ffffff;--f:'DM Sans',sans-serif;--m:'DM Mono',monospace;--rsm:4px;--rmd:8px;--rlg:12px;--rxl:16px;--rfl:9999px;--sh1:0 1px 3px rgba(26,46,53,.08);--sh2:0 2px 8px rgba(26,46,53,.10);--sh3:0 4px 16px rgba(26,46,53,.12)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--f);background:#eef2f4;color:var(--n900);min-height:100vh}
+.shell{display:flex;min-height:100vh}
+.nav-left{width:220px;background:var(--t900);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:100;overflow-y:auto}
+.nav-logo{padding:22px 20px 18px;border-bottom:1px solid rgba(255,255,255,.08)}
+.nav-logo .brand{font-size:18px;font-weight:600;color:#fff;letter-spacing:-.4px}
+.nav-logo .tagline{font-size:11px;color:rgba(255,255,255,.45);margin-top:2px}
+.nav-sl{font-size:10px;font-weight:600;color:rgba(255,255,255,.3);letter-spacing:.08em;text-transform:uppercase;padding:14px 20px 5px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;color:rgba(255,255,255,.6);cursor:pointer;font-size:13px;font-weight:400;border:none;background:none;width:100%;text-align:left;transition:background .15s,color .15s}
+.nav-item:hover{background:rgba(255,255,255,.06);color:#fff}
+.nav-item.active{background:rgba(255,255,255,.12);color:#fff;font-weight:500}
+.ni{width:15px;height:15px;opacity:.7;flex-shrink:0}
+.nav-item.active .ni{opacity:1}
+.dot-badge{width:6px;height:6px;border-radius:50%;background:var(--e500);margin-left:auto}
+.main{margin-left:220px;flex:1;display:flex;flex-direction:column}
+.topbar{height:56px;background:var(--wh);border-bottom:1px solid var(--n200);display:flex;align-items:center;padding:0 28px;gap:12px;position:sticky;top:0;z-index:90}
+.tb-title{font-size:15px;font-weight:600;color:var(--n900)}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.icon-btn{width:36px;height:36px;border-radius:var(--rmd);border:1px solid var(--n200);background:var(--wh);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--n600);font-size:16px;transition:border-color .15s,background .15s}
+.icon-btn:hover{border-color:var(--t300);color:var(--t600);background:var(--t50)}
+.screen{display:none;padding:28px}
+.screen.active{display:block}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.card{background:var(--wh);border:1px solid var(--n200);border-radius:var(--rlg);padding:18px 20px;box-shadow:var(--sh1)}
+.card-title{font-size:11.5px;font-weight:600;color:var(--n500);letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px}
+.card.ac{border-color:#fca5a5;border-left:4px solid var(--e500);background:#fff8f8;border-radius:var(--rmd)}
+.card.wc{border-color:#fcd34d;border-left:4px solid var(--w500);background:#fffdf0;border-radius:var(--rmd)}
+.card.ic{border-color:var(--t200);border-left:4px solid var(--t500);background:var(--t50);border-radius:var(--rmd)}
+.sec-title{font-size:17px;font-weight:600;color:var(--n900);margin-bottom:16px}
+.stat-card{background:var(--wh);border:1px solid var(--n200);border-radius:var(--rlg);padding:20px 22px;box-shadow:var(--sh1)}
+.stat-label{font-size:11.5px;font-weight:500;color:var(--n500);margin-bottom:8px;text-transform:uppercase;letter-spacing:.05em}
+.stat-val{font-size:28px;font-weight:600;color:var(--n900);letter-spacing:-.5px;line-height:1}
+.stat-sub{font-size:12px;color:var(--s500);margin-top:6px;font-weight:500}
+.stat-sub.neg{color:var(--e500)}
+.badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:var(--rfl);font-size:11px;font-weight:600;letter-spacing:.02em}
+.bn{background:var(--s100);color:var(--s700)}
+.ba{background:var(--e100);color:var(--e700)}
+.bb{background:var(--w100);color:var(--w700)}
+.bt{background:var(--t100);color:var(--t800)}
+.bnt{background:var(--n100);color:var(--n700)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;padding:0 16px;border-radius:var(--rmd);font-size:13.5px;font-weight:500;font-family:var(--f);cursor:pointer;transition:background .15s,transform .1s;border:none}
+.btn:active{transform:scale(.98)}
+.bp{background:var(--t600);color:#fff}
+.bp:hover{background:var(--t700)}
+.bs{background:var(--wh);color:var(--t700);border:1px solid var(--n300)}
+.bs:hover{background:var(--t50);border-color:var(--t300)}
+.bd{background:var(--e500);color:#fff}
+.bg{background:transparent;color:var(--t700)}
+.bg:hover{background:var(--t50)}
+.btn-sm{height:30px;padding:0 12px;font-size:12px}
+.btn-lg{height:46px;padding:0 24px;font-size:15px}
+.data-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.data-table th{background:var(--n50);color:var(--n600);font-weight:600;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;padding:10px 14px;text-align:left;border-bottom:1px solid var(--n200)}
+.data-table td{padding:13px 14px;border-bottom:1px solid var(--n100);color:var(--n800);vertical-align:middle}
+.data-table tr:last-child td{border-bottom:none}
+.data-table tr:hover td{background:var(--n50)}
+.val-a{color:var(--e500);font-weight:600}
+.val-b{color:var(--w700);font-weight:500}
+.val-n{color:var(--s700)}
+.fg{display:flex;align-items:center;gap:10px}
+.fb{display:flex;align-items:center;justify-content:space-between}
+.form-group{margin-bottom:16px}
+.form-label{display:block;font-size:13px;font-weight:500;color:var(--n700);margin-bottom:6px}
+.fi{width:100%;height:42px;padding:0 12px;border:1px solid var(--n300);border-radius:var(--rmd);font-family:var(--f);font-size:14px;color:var(--n900);background:var(--wh);outline:none;transition:border-color .15s}
+.fi:focus{border-color:var(--t500)}
+.fsel{width:100%;height:42px;padding:0 12px;border:1px solid var(--n300);border-radius:var(--rmd);font-family:var(--f);font-size:14px;color:var(--n900);background:var(--wh);outline:none;cursor:pointer}
+.fta{width:100%;min-height:100px;padding:10px 12px;border:1px solid var(--n300);border-radius:var(--rmd);font-family:var(--f);font-size:14px;color:var(--n900);background:var(--wh);outline:none;resize:vertical}
+.fta:focus{border-color:var(--t500)}
+.form-helper{font-size:12px;color:var(--n500);margin-top:4px}
+.divider{height:1px;background:var(--n200);margin:16px 0}
+.text-sm{font-size:12.5px;color:var(--n600)}
+.text-xs{font-size:11px;color:var(--n500)}
+.mt2{margin-top:8px}
+.mt3{margin-top:12px}
+.mb2{margin-bottom:8px}
+.mb3{margin-bottom:12px}
+.disclaimer{font-size:11px;color:var(--n500);background:var(--n50);border:1px solid var(--n200);border-radius:var(--rsm);padding:8px 12px;line-height:1.6;margin-top:10px}
+.bmr{display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--n100);gap:10px}
+.bmr:last-child{border-bottom:none}
+.bm-name{font-size:13px;color:var(--n800);flex:1}
+.bm-val{font-size:13px;font-weight:600}
+.sp-row{display:flex;align-items:center;padding:8px 0;border-bottom:1px solid var(--n100);gap:10px}
+.sp-row:last-child{border-bottom:none}
+.sp-name{font-size:12px;color:var(--n600);width:95px;flex-shrink:0}
+.sp-svg{flex:1}
+.sp-val{font-size:13px;font-weight:600;width:65px;text-align:right}
+.tl-item{display:flex;gap:14px;padding-bottom:18px;position:relative}
+.tl-item::before{content:'';position:absolute;left:15px;top:32px;bottom:0;width:2px;background:var(--n200)}
+.tl-item:last-child::before{display:none}
+.tl-dot{width:30px;height:30px;border-radius:50%;background:var(--t100);border:2px solid var(--t300);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--t700);font-size:11px;font-weight:600}
+.tl-dot.alert{background:var(--e100);border-color:var(--e500);color:var(--e700)}
+.tl-dot.rec{background:var(--t50);border-color:var(--t400)}
+.tl-date{font-size:11px;color:var(--n500);margin-bottom:4px}
+.tl-title{font-size:14px;font-weight:500;color:var(--n900)}
+.tl-sub{font-size:12px;color:var(--n600);margin-top:3px}
+.pat-row{display:flex;align-items:center;padding:13px 0;border-bottom:1px solid var(--n100);gap:13px}
+.pat-row:last-child{border-bottom:none}
+.pat-av{width:40px;height:40px;border-radius:50%;background:var(--t100);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--t700);flex-shrink:0}
+.pat-name{font-size:14px;font-weight:500;color:var(--n900)}
+.pat-meta{font-size:12px;color:var(--n500);margin-top:2px}
+.pat-conds{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.act-item{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--n100)}
+.act-item:last-child{border-bottom:none}
+.act-icon{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:15px}
+.tag{display:inline-flex;align-items:center;padding:3px 9px;background:var(--n100);color:var(--n700);border-radius:var(--rfl);font-size:11.5px;font-weight:500}
+.tag-t{background:var(--t100);color:var(--t800)}
+.tag-r{background:var(--e100);color:var(--e700)}
+.conf-ind{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:500;padding:2px 8px;border-radius:4px}
+.ch{background:var(--s100);color:var(--s700)}
+.cm{background:var(--w100);color:var(--w700)}
+.cl{background:var(--e100);color:var(--e700)}
+.time-btn{padding:4px 12px;border-radius:var(--rfl);font-size:12px;font-weight:500;cursor:pointer;background:transparent;color:var(--n600);border:1px solid var(--n200);transition:background .12s}
+.time-btn.active{background:var(--t600);color:#fff;border-color:var(--t600)}
+.trend-chip{padding:6px 12px;border-radius:var(--rfl);font-size:12.5px;font-weight:500;cursor:pointer;background:var(--n100);color:var(--n700);border:1px solid transparent;display:flex;flex-direction:column;align-items:center;gap:1px}
+.trend-chip .cv{font-size:11px;font-weight:400;color:var(--n500)}
+.trend-chip.active{background:var(--t100);color:var(--t800);border-color:var(--t300)}
+.trend-chip.active .cv{color:var(--t600)}
+.otp-inp{flex:1;height:52px;border:2px solid var(--n200);border-radius:var(--rmd);font-size:22px;font-weight:600;text-align:center;font-family:var(--m);color:var(--t800);background:var(--wh);outline:none}
+.otp-inp:focus{border-color:var(--t500)}
+.pl-list li{font-size:12.5px;color:var(--n700);padding:4px 0 4px 16px;position:relative;list-style:none}
+.pl-list li::before{content:'✓';position:absolute;left:0;color:var(--s500);font-size:11px}
+.pl-list li.no::before{content:'✕';color:var(--e500)}
+.pb-track{height:6px;background:var(--n200);border-radius:3px;overflow:hidden;margin:10px 0}
+.pb-fill{height:100%;background:var(--t500);border-radius:3px}
+.ps{display:flex;gap:4px}
+.ps-step{flex:1;text-align:center;font-size:11px;padding:6px 4px;border-radius:var(--rsm);color:var(--n500)}
+.ps-done{background:var(--s100);color:var(--s700)}
+.ps-active{background:var(--t100);color:var(--t800);font-weight:600}
+.urg-opt{flex:1;padding:10px;border:1px solid var(--n200);border-radius:var(--rmd);text-align:center;cursor:pointer;font-size:12.5px;transition:border-color .15s,background .15s}
+.ul{border-color:var(--s500);background:var(--s100);color:var(--s700)}
+.um{border-color:var(--w500);background:var(--w100);color:var(--w700)}
+.uh{border-color:var(--e500);background:var(--e100);color:var(--e700)}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--n300);border-radius:10px}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- NAV -->
+<nav class="nav-left">
+<div class="nav-logo"><div class="brand">HealthSync</div><div class="tagline">Your health, organized</div></div>
+<div class="nav-sl">Patient App</div>
+<button class="nav-item active" onclick="show('pd')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</button>
+<button class="nav-item" onclick="show('tr')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Health Trends</button>
+<button class="nav-item" onclick="show('up')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Upload Report</button>
+<button class="nav-item" onclick="show('ocr')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>OCR Verification</button>
+<button class="nav-item" onclick="show('tl')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Timeline</button>
+<button class="nav-item" onclick="show('qr')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="5"/><rect x="16" y="3" width="5" height="5"/><rect x="3" y="16" width="5" height="5"/><path d="M21 16h-3a2 2 0 00-2 2v3M16 21v-5M21 21v-3"/></svg>QR Share</button>
+<div class="nav-sl">Doctor Portal</div>
+<button class="nav-item" onclick="show('dd')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Doctor Dashboard</button>
+<button class="nav-item" onclick="show('cs')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>Clinical Summary<span class="dot-badge"></span></button>
+<button class="nav-item" onclick="show('ar')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>Add Recommendation</button>
+<div class="nav-sl">Auth Flows</div>
+<button class="nav-item" onclick="show('pl')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>Patient Login</button>
+<button class="nav-item" onclick="show('ob')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>Onboarding</button>
+<button class="nav-item" onclick="show('dl')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>Doctor Login</button>
+</nav>
+
+<div class="main">
+
+<!-- ═══ PATIENT DASHBOARD ═══ -->
+<div id="pd" class="screen active">
+<div class="topbar"><div class="tb-title">Patient Dashboard</div><div class="tb-right"><div class="icon-btn" title="Notifications"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><circle cx="12" cy="21" r="1"/></svg></div><div class="icon-btn" title="Profile"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div></div></div>
+<div style="display:flex;flex-direction:column;gap:16px;">
+<!-- Alert -->
+<div class="card ac"><div class="fg mb2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--e500)" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span style="font-size:13.5px;font-weight:600;color:var(--e700)">3 abnormal values in latest report</span></div><div style="font-size:12.5px;color:var(--e500);display:flex;flex-direction:column;gap:3px;"><span>Fasting Glucose: <strong>168 mg/dL</strong> (Ref: 70–100)</span><span>HbA1c: <strong>8.4%</strong> (Ref: &lt;5.7)</span><span>LDL: <strong>156 mg/dL</strong> (Ref: &lt;100)</span></div><button class="btn btn-sm bs mt2" style="border-color:var(--e200);color:var(--e700);" onclick="show('tr')">View in Trends →</button></div>
+<!-- Score + Actions -->
+<div class="g2">
+<div class="card"><div class="card-title">Health Score</div><div class="fg"><svg width="70" height="70" viewBox="0 0 70 70"><circle cx="35" cy="35" r="28" fill="none" stroke="#e0e6e8" stroke-width="7"/><circle cx="35" cy="35" r="28" fill="none" stroke="#2b7a8c" stroke-width="7" stroke-dasharray="175.9" stroke-dashoffset="52" stroke-linecap="round" transform="rotate(-90 35 35)"/><text x="35" y="40" text-anchor="middle" font-size="16" font-weight="700" fill="#1a2e35" font-family="DM Sans">74</text></svg><div><div style="font-size:28px;font-weight:600;color:var(--n900);letter-spacing:-1px;">74<span style="font-size:15px;color:var(--n400)">/100</span></div><div style="font-size:12px;color:var(--w700);font-weight:500;margin-top:2px;">● Fair</div><div style="font-size:11px;color:var(--n500);margin-top:2px;">Based on 14 biomarkers</div><div style="font-size:11px;color:var(--n500);">Updated Dec 15, 2025</div></div></div></div>
+<div class="card"><div class="card-title">Quick Actions</div><div style="display:flex;flex-direction:column;gap:8px;"><button class="btn bp btn-lg" style="width:100%;justify-content:flex-start;gap:10px;" onclick="show('up')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Upload Report</button><button class="btn bs" style="width:100%;justify-content:flex-start;gap:10px;" onclick="show('tr')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>View Trends</button><button class="btn bs" style="width:100%;justify-content:flex-start;gap:10px;" onclick="show('qr')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="5" height="5"/><rect x="16" y="3" width="5" height="5"/><rect x="3" y="16" width="5" height="5"/></svg>Share with Doctor</button></div></div>
+</div>
+<!-- Latest Report + AI Summary -->
+<div class="g2">
+<div class="card"><div class="fb mb2"><div class="card-title" style="margin-bottom:0">Latest Report</div><span class="text-xs">Dec 15, 2025</span></div><div style="font-size:15px;font-weight:600;color:var(--n900);margin-bottom:3px;">Blood Sugar Report</div><div style="font-size:12.5px;color:var(--n500);margin-bottom:10px;">Aga Khan Labs · 12 biomarkers</div><div class="fg mb2"><span class="badge ba">3 Abnormal</span><span class="badge bn">9 Normal</span></div><div class="divider"></div><div class="bmr"><span class="bm-name">Fasting Glucose</span><span class="bm-val val-a">168 mg/dL</span></div><div class="bmr"><span class="bm-name">HbA1c</span><span class="bm-val val-a">8.4%</span></div><div class="bmr"><span class="bm-name">Cholesterol (Total)</span><span class="bm-val val-b">198 mg/dL</span></div><div class="bmr"><span class="bm-name">HDL</span><span class="bm-val val-n">48 mg/dL</span></div><button class="btn bg btn-sm mt3" style="color:var(--t600)">View Full Report →</button></div>
+<div class="card ic"><div class="fb mb2"><div class="card-title" style="margin-bottom:0;color:var(--t700)">AI Health Summary</div><span class="badge bt">AI</span></div><div style="font-size:14px;color:var(--n800);line-height:1.7;margin-bottom:12px;">Your fasting glucose has been <strong>gradually improving</strong> over the last 3 months, down from 195 mg/dL. However, your HbA1c of 8.4% remains above target — suggesting long-term glucose control needs attention.</div><div style="font-size:14px;color:var(--n800);line-height:1.7;margin-bottom:12px;">Your LDL at 156 mg/dL is elevated. Consider discussing a <strong>statin adjustment</strong> with your doctor.</div><div class="disclaimer">This analysis is generated by AI for informational purposes only. It does not replace professional medical advice.</div></div>
+</div>
+<!-- Sparklines + Doctor Recs -->
+<div class="g2">
+<div class="card"><div class="fb mb2"><div class="card-title" style="margin-bottom:0">Trend Overview</div><button class="btn bg btn-sm" style="color:var(--t600)" onclick="show('tr')">View All →</button></div>
+<div class="sp-row"><div class="sp-name">Fasting Glucose</div><svg class="sp-svg" height="28" viewBox="0 0 120 28"><polyline points="5,22 25,18 45,14 65,16 85,10 105,12" fill="none" stroke="#2b7a8c" stroke-width="2" stroke-linejoin="round"/><circle cx="105" cy="12" r="3" fill="#c44d4d"/></svg><div class="sp-val" style="color:var(--e500)">168 ↑</div></div>
+<div class="sp-row"><div class="sp-name">HbA1c</div><svg class="sp-svg" height="28" viewBox="0 0 120 28"><polyline points="5,16 25,18 45,20 65,19 85,21 105,22" fill="none" stroke="#e6a23c" stroke-width="2" stroke-linejoin="round"/><circle cx="105" cy="22" r="3" fill="#e6a23c"/></svg><div class="sp-val" style="color:var(--w700)">8.4% →</div></div>
+<div class="sp-row"><div class="sp-name">LDL</div><svg class="sp-svg" height="28" viewBox="0 0 120 28"><polyline points="5,10 25,13 45,11 65,14 85,12 105,10" fill="none" stroke="#c44d4d" stroke-width="2" stroke-linejoin="round"/><circle cx="105" cy="10" r="3" fill="#c44d4d"/></svg><div class="sp-val" style="color:var(--e500)">156 ↑</div></div>
+<div class="sp-row"><div class="sp-name">TSH</div><svg class="sp-svg" height="28" viewBox="0 0 120 28"><polyline points="5,14 25,13 45,14 65,13 85,14 105,13" fill="none" stroke="#3d9970" stroke-width="2" stroke-linejoin="round"/><circle cx="105" cy="13" r="3" fill="#3d9970"/></svg><div class="sp-val" style="color:var(--s700)">2.8 ✓</div></div>
+</div>
+<div class="card"><div class="card-title">Doctor Recommendations</div>
+<div class="tl-item"><div class="tl-dot rec" style="font-size:10px;">DR</div><div><div class="tl-date">Dec 10, 2025 · Dr. Ahmed (Endocrinologist)</div><div class="tl-title" style="font-size:13px;">Adjust Metformin to 750mg BID. Continue lifestyle modifications.</div><span class="badge ba mt2" style="font-size:10px;">HIGH PRIORITY</span></div></div>
+<div class="tl-item"><div class="tl-dot rec" style="font-size:10px;">DR</div><div><div class="tl-date">Nov 12, 2025 · Dr. Ahmed</div><div class="tl-title" style="font-size:13px;">Continue current plan. Recheck HbA1c in 3 months.</div><span class="badge bb mt2" style="font-size:10px;">MEDIUM</span></div></div>
+</div>
+</div>
+<div class="disclaimer" style="text-align:center;">HealthSync helps you manage your health records. For medical advice, always consult a qualified healthcare provider. <a href="#" style="color:var(--t600);">Privacy Policy</a></div>
+</div>
+</div>
+
+<!-- ═══ HEALTH TRENDS ═══ -->
+<div id="tr" class="screen">
+<div class="topbar"><div class="tb-title">Health Trends</div><div class="tb-right"><button class="btn bs btn-sm">Export Graph</button></div></div>
+<div style="display:flex;flex-direction:column;gap:16px;">
+<div class="card"><div class="card-title">Select Biomarker</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;"><div class="trend-chip active">Glucose (F)<span class="cv" style="color:var(--e500)">168 mg/dL</span></div><div class="trend-chip">HbA1c<span class="cv" style="color:var(--e500)">8.4%</span></div><div class="trend-chip">Cholesterol<span class="cv">198 mg/dL</span></div><div class="trend-chip">HDL<span class="cv" style="color:var(--s700)">48 mg/dL</span></div><div class="trend-chip">LDL<span class="cv" style="color:var(--e500)">156 mg/dL</span></div><div class="trend-chip">TSH<span class="cv" style="color:var(--s700)">2.8 mIU/L</span></div></div><div style="display:flex;gap:6px;"><button class="time-btn">1M</button><button class="time-btn">3M</button><button class="time-btn active">6M</button><button class="time-btn">1Y</button><button class="time-btn">All</button></div></div>
+<div class="card"><div class="fb mb3"><div><div style="font-size:15px;font-weight:600;color:var(--n900)">Fasting Glucose</div><div class="text-sm">Reference range: 70–100 mg/dL · <span style="color:var(--e500);font-weight:600;">Currently ABOVE normal</span></div></div><span class="badge ba">Worsening ↑</span></div>
+<svg width="100%" height="240" viewBox="0 0 620 240" style="overflow:visible;">
+<rect x="50" y="130" width="550" height="50" fill="#e8f5e9" opacity=".7" rx="2"/>
+<line x1="50" y1="60" x2="600" y2="60" stroke="#e0e6e8" stroke-width="1"/><line x1="50" y1="100" x2="600" y2="100" stroke="#e0e6e8" stroke-width="1"/>
+<line x1="50" y1="130" x2="600" y2="130" stroke="#3d9970" stroke-width="1" stroke-dasharray="4,3" opacity=".6"/>
+<line x1="50" y1="180" x2="600" y2="180" stroke="#3d9970" stroke-width="1" stroke-dasharray="4,3" opacity=".6"/>
+<polyline points="80,90 170,100 260,110 350,105 440,82 530,88" fill="none" stroke="#2b7a8c" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="80" cy="90" r="5" fill="#fff" stroke="#2b7a8c" stroke-width="2"/><circle cx="170" cy="100" r="5" fill="#fff" stroke="#2b7a8c" stroke-width="2"/><circle cx="260" cy="110" r="5" fill="#fff" stroke="#2b7a8c" stroke-width="2"/><circle cx="350" cy="105" r="5" fill="#fff" stroke="#2b7a8c" stroke-width="2"/><circle cx="440" cy="82" r="5" fill="#fff" stroke="#2b7a8c" stroke-width="2"/><circle cx="530" cy="88" r="6" fill="#c44d4d" stroke="#fff" stroke-width="2"/>
+<text x="40" y="65" font-size="11" fill="#8a9a9e" text-anchor="end" font-family="DM Sans">200</text><text x="40" y="105" font-size="11" fill="#8a9a9e" text-anchor="end" font-family="DM Sans">160</text><text x="40" y="135" font-size="11" fill="#3d9970" text-anchor="end" font-family="DM Sans">100</text><text x="40" y="185" font-size="11" fill="#3d9970" text-anchor="end" font-family="DM Sans">70</text>
+<text x="80" y="235" font-size="11" fill="#8a9a9e" text-anchor="middle" font-family="DM Sans">Jun</text><text x="170" y="235" font-size="11" fill="#8a9a9e" text-anchor="middle" font-family="DM Sans">Jul</text><text x="260" y="235" font-size="11" fill="#8a9a9e" text-anchor="middle" font-family="DM Sans">Aug</text><text x="350" y="235" font-size="11" fill="#8a9a9e" text-anchor="middle" font-family="DM Sans">Sep</text><text x="440" y="235" font-size="11" fill="#8a9a9e" text-anchor="middle" font-family="DM Sans">Oct</text><text x="530" y="235" font-size="11" fill="#8a9a9e" text-anchor="middle" font-family="DM Sans">Nov</text>
+<text x="80" y="84" font-size="10" fill="#2b7a8c" text-anchor="middle" font-family="DM Sans">155</text><text x="170" y="94" font-size="10" fill="#2b7a8c" text-anchor="middle" font-family="DM Sans">162</text><text x="260" y="104" font-size="10" fill="#2b7a8c" text-anchor="middle" font-family="DM Sans">170</text><text x="350" y="99" font-size="10" fill="#2b7a8c" text-anchor="middle" font-family="DM Sans">166</text><text x="440" y="76" font-size="10" fill="#2b7a8c" text-anchor="middle" font-family="DM Sans">180</text><text x="530" y="82" font-size="10" fill="#c44d4d" font-weight="600" text-anchor="middle" font-family="DM Sans">168</text>
+<text x="610" y="135" font-size="10" fill="#3d9970" font-family="DM Sans">100</text><text x="610" y="183" font-size="10" fill="#3d9970" font-family="DM Sans">70</text>
+</svg>
+<div class="disclaimer mt2">Trends show historical patterns. Sudden changes should be discussed with your doctor. Reference: WHO Guidelines, may vary by laboratory.</div></div>
+<div class="g2">
+<div class="card ic"><div class="card-title" style="color:var(--t700)">AI Insight</div><div style="font-size:14px;color:var(--n800);line-height:1.7;">Your fasting glucose peaked in October at 180 mg/dL and has slightly decreased. This trend suggests your management plan is partially working, but glucose remains above the 70–100 mg/dL target range.</div><button class="btn bg btn-sm mt3" style="color:var(--t600)">Learn about Fasting Glucose →</button></div>
+<div class="card"><div class="card-title">Related Reports</div><div class="bmr"><span class="bm-name">Nov 15 — Aga Khan Labs</span><span class="bm-val val-a">168</span></div><div class="bmr"><span class="bm-name">Oct 12 — Chughtai Lab</span><span class="bm-val val-a">180</span></div><div class="bmr"><span class="bm-name">Sep 10 — Aga Khan Labs</span><span class="bm-val val-a">166</span></div><div class="bmr"><span class="bm-name">Aug 5 — Chughtai Lab</span><span class="bm-val val-a">170</span></div></div>
+</div>
+</div>
+</div>
+
+<!-- ═══ UPLOAD REPORT ═══ -->
+<div id="up" class="screen">
+<div class="topbar"><div class="tb-title">Upload Report</div></div>
+<div style="display:flex;flex-direction:column;gap:16px;max-width:800px;">
+<div class="card"><div class="sec-title">How would you like to upload?</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;">
+<div style="border:2px solid var(--t400);background:var(--t50);border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--t600)" stroke-width="1.5" style="margin:0 auto 10px;display:block;"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg><div style="font-size:14px;font-weight:600;color:var(--t800);">Take Photo</div><div style="font-size:12px;color:var(--t600);margin-top:4px;">Use camera</div></div>
+<div style="border:1px solid var(--n200);border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--n500)" stroke-width="1.5" style="margin:0 auto 10px;display:block;"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg><div style="font-size:14px;font-weight:600;color:var(--n700);">Gallery</div><div style="font-size:12px;color:var(--n500);margin-top:4px;">From library</div></div>
+<div style="border:1px solid var(--n200);border-radius:12px;padding:24px 16px;text-align:center;cursor:pointer;"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--n500)" stroke-width="1.5" style="margin:0 auto 10px;display:block;"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><div style="font-size:14px;font-weight:600;color:var(--n700);">Upload PDF</div><div style="font-size:12px;color:var(--n500);margin-top:4px;">Max 10 MB</div></div>
+</div>
+<div class="card wc"><div style="font-size:13px;font-weight:600;color:var(--w700);margin-bottom:8px;">Tips for best OCR results</div><ul style="list-style:none;display:flex;flex-direction:column;gap:5px;"><li style="font-size:12.5px;color:var(--n700);padding-left:18px;position:relative;"><span style="position:absolute;left:0;">📸</span>Place report on a flat, well-lit surface</li><li style="font-size:12.5px;color:var(--n700);padding-left:18px;position:relative;"><span style="position:absolute;left:0;">📐</span>Fill the frame — include all four corners</li><li style="font-size:12.5px;color:var(--n700);padding-left:18px;position:relative;"><span style="position:absolute;left:0;">🔍</span>Ensure text is in focus and not blurry</li><li style="font-size:12.5px;color:var(--n700);padding-left:18px;position:relative;"><span style="position:absolute;left:0;">🌑</span>Avoid shadows across the report</li></ul></div>
+</div>
+<div class="card"><div class="sec-title" style="font-size:15px;">Processing Your Report</div><div class="ps mb2"><div class="ps-step ps-done">✓ Preprocessing</div><div class="ps-step ps-done">✓ Detection</div><div class="ps-step ps-active">Extraction</div><div class="ps-step">Validation</div></div><div class="pb-track"><div class="pb-fill" style="width:65%;"></div></div><div class="fb"><span class="text-xs">65% complete</span><span class="text-xs">~5 seconds remaining</span></div><div style="font-size:12px;color:var(--t600);margin-top:10px;padding:10px 12px;background:var(--t50);border-radius:6px;">💡 Did you know? HbA1c shows your 3-month average blood glucose level.</div><button class="btn bs btn-sm mt3">Cancel</button></div>
+</div>
+</div>
+
+<!-- ═══ OCR VERIFICATION ═══ -->
+<div id="ocr" class="screen">
+<div class="topbar"><div class="tb-title">Verify Extraction</div><div class="tb-right"><button class="btn bg btn-sm">? Help</button><button class="btn bp btn-sm" onclick="show('pd')">Save Report</button></div></div>
+<div class="card mb3 ic"><div style="font-size:13.5px;color:var(--t700);">Please review and correct the extracted values below. Tap any value to edit. Fields highlighted in yellow have lower confidence.</div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+<div>
+<div style="background:var(--n100);border-radius:var(--rlg);border:1px solid var(--n200);display:flex;align-items:center;justify-content:center;min-height:360px;position:relative;overflow:hidden;">
+<div style="font-size:11px;color:var(--n500);position:absolute;top:10px;left:12px;background:rgba(255,255,255,.85);padding:3px 8px;border-radius:4px;">Original Report · Pinch to zoom</div>
+<svg width="240" height="320" viewBox="0 0 240 320" style="opacity:.6;"><rect width="240" height="320" fill="#f5f5f0" rx="4"/><rect x="10" y="10" width="80" height="14" rx="2" fill="#e0ddd4"/><rect x="100" y="10" width="130" height="14" rx="2" fill="#e0ddd4"/><rect x="10" y="35" width="220" height="1" fill="#ccc"/><rect x="10" y="50" width="100" height="10" rx="1" fill="#d0cdc4"/><rect x="120" y="50" width="50" height="10" rx="1" fill="#d0cdc4"/><rect x="180" y="50" width="50" height="10" rx="1" fill="#d0cdc4"/><rect x="10" y="70" width="100" height="9" rx="1" fill="#e0ddd4"/><rect x="120" y="70" width="40" height="9" rx="1" fill="#c44d4d" opacity=".5"/><rect x="10" y="90" width="100" height="9" rx="1" fill="#e0ddd4"/><rect x="120" y="90" width="40" height="9" rx="1" fill="#c44d4d" opacity=".5"/><rect x="10" y="110" width="100" height="9" rx="1" fill="#e0ddd4"/><rect x="120" y="110" width="40" height="9" rx="1" fill="#e0ddd4"/><rect x="10" y="130" width="100" height="9" rx="1" fill="#e0ddd4"/><rect x="120" y="130" width="40" height="9" rx="1" fill="#e6a23c" opacity=".5"/><text x="120" y="200" fill="#aaa" font-size="11" font-family="DM Sans" text-anchor="middle">Report Image Preview</text></svg>
+</div>
+<div class="fb mt2"><span class="conf-ind ch">● High confidence (85%)</span><button class="btn bg btn-sm">Zoom ⊕</button></div>
+</div>
+<div>
+<div class="card-title">Extracted Biomarkers</div>
+<table class="data-table" style="border:1px solid var(--n200);border-radius:8px;overflow:hidden;">
+<thead><tr><th>Test</th><th>Value</th><th>Unit</th><th>Range</th><th>Status</th><th>Conf.</th></tr></thead>
+<tbody>
+<tr><td style="font-weight:500;">Glucose (F)</td><td><input type="text" value="168" style="width:58px;padding:3px 6px;border:1px solid var(--n300);border-radius:4px;font-family:var(--f);font-size:13px;"></td><td style="color:var(--n600)">mg/dL</td><td style="font-size:12px;color:var(--n500)">70–100</td><td><span class="badge ba">HIGH ↑</span></td><td><span class="conf-ind ch">High</span></td></tr>
+<tr><td style="font-weight:500;">HbA1c</td><td><input type="text" value="8.4" style="width:58px;padding:3px 6px;border:1px solid var(--n300);border-radius:4px;font-family:var(--f);font-size:13px;"></td><td style="color:var(--n600)">%</td><td style="font-size:12px;color:var(--n500)">&lt;5.7</td><td><span class="badge ba">HIGH ↑</span></td><td><span class="conf-ind ch">High</span></td></tr>
+<tr><td style="font-weight:500;">Cholesterol</td><td><input type="text" value="198" style="width:58px;padding:3px 6px;border:1px solid var(--n300);border-radius:4px;font-family:var(--f);font-size:13px;"></td><td style="color:var(--n600)">mg/dL</td><td style="font-size:12px;color:var(--n500)">&lt;200</td><td><span class="badge bb">BORDER.</span></td><td><span class="conf-ind ch">High</span></td></tr>
+<tr><td style="font-weight:500;">HDL</td><td><input type="text" value="48" style="width:58px;padding:3px 6px;border:1px solid var(--n300);border-radius:4px;font-family:var(--f);font-size:13px;"></td><td style="color:var(--n600)">mg/dL</td><td style="font-size:12px;color:var(--n500)">&gt;40</td><td><span class="badge bn">NORMAL</span></td><td><span class="conf-ind ch">High</span></td></tr>
+<tr style="background:#fffdf0;"><td style="font-weight:500;">LDL</td><td><input type="text" placeholder="???" style="width:58px;padding:3px 6px;border:2px solid var(--w500);border-radius:4px;font-family:var(--f);font-size:13px;background:#fffdf0;"></td><td style="color:var(--n600)">mg/dL</td><td style="font-size:12px;color:var(--n500)">&lt;100</td><td><span class="badge" style="background:var(--w100);color:var(--w700);">UNREAD</span></td><td><span class="conf-ind cl">Low</span></td></tr>
+<tr><td style="font-weight:500;">Triglycerides</td><td><input type="text" value="180" style="width:58px;padding:3px 6px;border:1px solid var(--n300);border-radius:4px;font-family:var(--f);font-size:13px;"></td><td style="color:var(--n600)">mg/dL</td><td style="font-size:12px;color:var(--n500)">&lt;150</td><td><span class="badge ba">HIGH ↑</span></td><td><span class="conf-ind cm">Med</span></td></tr>
+</tbody>
+</table>
+<button class="btn bs btn-sm mt3" style="gap:6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Add Missing Biomarker</button>
+<div class="divider"></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+<div class="form-group"><div class="form-label">Report Type</div><select class="fsel"><option>Blood Test</option><option>Lipid Panel</option><option>Thyroid</option><option>Urine</option></select></div>
+<div class="form-group"><div class="form-label">Lab Name</div><input type="text" class="fi" value="Aga Khan Labs"></div>
+<div class="form-group"><div class="form-label">Collection Date</div><input type="date" class="fi" value="2025-12-15"></div>
+<div class="form-group"><div class="form-label">Doctor (optional)</div><input type="text" class="fi" placeholder="Dr. name"></div>
+</div>
+<div class="disclaimer">Please verify all extracted values against your original report. OCR may occasionally misread values.</div>
+</div>
+</div>
+</div>
+
+<!-- ═══ TIMELINE ═══ -->
+<div id="tl" class="screen">
+<div class="topbar"><div class="tb-title">Health Timeline</div><div class="tb-right"><select class="fsel" style="height:34px;font-size:13px;width:150px;"><option>All Events</option><option>Reports Only</option><option>Recommendations</option></select></div></div>
+<div class="g2" style="align-items:start;">
+<div class="card"><div class="sec-title">2025</div>
+<div class="tl-item"><div class="tl-dot alert">!</div><div><div class="tl-date">Dec 15, 2025</div><div class="tl-title">Blood Sugar Report — Aga Khan Labs</div><div class="tl-sub">12 biomarkers · 3 abnormal</div><div class="fg mt2" style="gap:6px;"><span class="badge ba">Glucose 168</span><span class="badge ba">HbA1c 8.4%</span></div></div></div>
+<div class="tl-item"><div class="tl-dot rec">R</div><div><div class="tl-date">Dec 10, 2025 · Dr. Ahmed</div><div class="tl-title">Recommendation: Adjust Metformin</div><div class="tl-sub">Metformin 750mg BID · Follow-up in 2 weeks</div><span class="badge ba mt2">HIGH PRIORITY</span></div></div>
+<div class="tl-item"><div class="tl-dot" style="background:var(--n100);border-color:var(--n300);">L</div><div><div class="tl-date">Nov 12, 2025</div><div class="tl-title">Lipid Panel — Chughtai Lab</div><div class="tl-sub">8 biomarkers · 1 abnormal</div><div class="fg mt2" style="gap:6px;"><span class="badge ba">LDL 156</span><span class="badge bn">HDL Normal</span></div></div></div>
+<div class="tl-item"><div class="tl-dot rec">R</div><div><div class="tl-date">Nov 12, 2025 · Dr. Ahmed</div><div class="tl-title">Recommendation: Recheck HbA1c in 3 months</div><div class="tl-sub">Continue current plan</div></div></div>
+<div class="tl-item"><div class="tl-dot" style="background:var(--n100);border-color:var(--n300);">T</div><div><div class="tl-date">Oct 28, 2025</div><div class="tl-title">Thyroid Panel — Aga Khan Labs</div><div class="tl-sub">5 biomarkers · All normal</div><span class="badge bn mt2">All Normal</span></div></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:14px;">
+<div class="card"><div class="card-title">Filter &amp; Search</div><div class="form-group"><input type="text" class="fi" placeholder="Search reports..."></div><div style="font-size:12px;font-weight:600;color:var(--n600);margin-bottom:8px;">Date Range</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;"><button class="time-btn">This Month</button><button class="time-btn">3 Months</button><button class="time-btn active">6 Months</button><button class="time-btn">All Time</button></div><div style="font-size:12px;font-weight:600;color:var(--n600);margin-bottom:8px;">Report Type</div><div style="display:flex;flex-wrap:wrap;gap:6px;"><button class="time-btn active">All</button><button class="time-btn">Blood</button><button class="time-btn">Urine</button><button class="time-btn">Lipid</button><button class="time-btn">Thyroid</button></div></div>
+<div class="card"><div class="card-title">Summary</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div style="text-align:center;padding:12px;background:var(--n50);border-radius:8px;"><div style="font-size:24px;font-weight:700;color:var(--t700)">12</div><div style="font-size:11px;color:var(--n500);margin-top:2px;">Total Reports</div></div><div style="text-align:center;padding:12px;background:var(--e100);border-radius:8px;"><div style="font-size:24px;font-weight:700;color:var(--e700)">7</div><div style="font-size:11px;color:var(--e700);margin-top:2px;">Abnormal Flags</div></div><div style="text-align:center;padding:12px;background:var(--s100);border-radius:8px;"><div style="font-size:24px;font-weight:700;color:var(--s700)">4</div><div style="font-size:11px;color:var(--s700);margin-top:2px;">Doctor Recs</div></div><div style="text-align:center;padding:12px;background:var(--t50);border-radius:8px;"><div style="font-size:24px;font-weight:700;color:var(--t700)">2</div><div style="font-size:11px;color:var(--t600);margin-top:2px;">Linked Doctors</div></div></div></div>
+</div>
+</div>
+</div>
+
+<!-- ═══ QR SHARE ═══ -->
+<div id="qr" class="screen">
+<div class="topbar"><div class="tb-title">Share with Doctor</div></div>
+<div style="max-width:700px;display:flex;flex-direction:column;gap:16px;">
+<div class="card ic"><div style="font-size:14px;color:var(--n800);line-height:1.7;">Let your doctor scan this QR code to instantly access your health records. The code expires in <strong>24 hours</strong> for security.</div></div>
+<div class="g2" style="align-items:start;">
+<div style="background:var(--wh);border:1px solid var(--n200);border-radius:var(--rlg);padding:20px;display:flex;flex-direction:column;align-items:center;gap:12px;">
+<svg width="180" height="180" viewBox="0 0 180 180"><rect width="180" height="180" fill="white" rx="8"/><rect x="10" y="10" width="60" height="60" rx="4" fill="#0d3b44"/><rect x="18" y="18" width="44" height="44" rx="2" fill="white"/><rect x="24" y="24" width="32" height="32" rx="1" fill="#0d3b44"/><rect x="110" y="10" width="60" height="60" rx="4" fill="#0d3b44"/><rect x="118" y="18" width="44" height="44" rx="2" fill="white"/><rect x="124" y="24" width="32" height="32" rx="1" fill="#0d3b44"/><rect x="10" y="110" width="60" height="60" rx="4" fill="#0d3b44"/><rect x="18" y="118" width="44" height="44" rx="2" fill="white"/><rect x="24" y="124" width="32" height="32" rx="1" fill="#0d3b44"/><rect x="82" y="10" width="10" height="10" fill="#0d3b44"/><rect x="96" y="10" width="10" height="10" fill="#0d3b44"/><rect x="82" y="24" width="10" height="10" fill="#0d3b44"/><rect x="82" y="82" width="10" height="10" fill="#0d3b44"/><rect x="96" y="82" width="10" height="10" fill="#0d3b44"/><rect x="110" y="82" width="10" height="10" fill="#0d3b44"/><rect x="124" y="82" width="10" height="10" fill="#0d3b44"/><rect x="138" y="96" width="10" height="10" fill="#0d3b44"/><rect x="82" y="96" width="10" height="10" fill="#0d3b44"/><rect x="96" y="110" width="10" height="10" fill="#0d3b44"/><rect x="124" y="110" width="10" height="10" fill="#0d3b44"/><rect x="138" y="124" width="10" height="10" fill="#0d3b44"/><rect x="82" y="138" width="10" height="10" fill="#0d3b44"/><rect x="96" y="152" width="10" height="10" fill="#0d3b44"/></svg>
+<div style="text-align:center;"><div style="font-size:13px;font-weight:600;color:var(--t800);font-family:var(--m);">HS-2025-87421</div><div class="text-xs mt2">Expires: Dec 16, 2025 · 2:30 PM</div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;"><button class="btn bs btn-sm">WhatsApp</button><button class="btn bs btn-sm">SMS</button><button class="btn bs btn-sm">Email</button><button class="btn bs btn-sm">Copy Link</button></div>
+<button class="btn bp" style="width:100%;">↻ Generate New Code</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px;">
+<div class="card"><div class="card-title">What your doctor can see</div><ul class="pl-list"><li>All uploaded lab reports</li><li>Biomarker trend graphs</li><li>AI-generated health summaries</li><li>Medical conditions you've added</li></ul><div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--n100);"><div class="card-title">Your doctor cannot</div><ul class="pl-list"><li class="no">Share your data with others</li><li class="no">Access data after unlinking</li><li class="no">See your profile settings</li></ul></div></div>
+<div class="card"><div class="card-title">Linked Doctors</div><div class="pat-row"><div class="pat-av">DA</div><div style="flex:1;"><div class="pat-name">Dr. Ahmed (Endocrinologist)</div><div class="pat-meta">Linked Mar 2025 · Aga Khan Hospital</div></div><span class="badge bn">Active</span></div><div class="pat-row"><div class="pat-av" style="background:var(--n100);color:var(--n600);">SK</div><div style="flex:1;"><div class="pat-name">Dr. Sara Khan (Cardiologist)</div><div class="pat-meta">Linked Jun 2025</div></div><span class="badge bn">Active</span></div></div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- ═══ DOCTOR DASHBOARD ═══ -->
+<div id="dd" class="screen">
+<div class="topbar"><div class="tb-title">Doctor Dashboard</div><div class="tb-right"><input type="text" class="fi" placeholder="Search patients…" style="width:220px;height:34px;font-size:13px;"><div class="icon-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><circle cx="12" cy="21" r="1"/></svg></div></div></div>
+<div style="display:flex;flex-direction:column;gap:20px;">
+<div class="g4"><div class="stat-card"><div class="stat-label">Total Patients</div><div class="stat-val">127</div><div class="stat-sub">+8 this week</div></div><div class="stat-card"><div class="stat-label">New This Week</div><div class="stat-val">8</div><div class="stat-sub">+3 vs last week</div></div><div class="stat-card" style="border-left:3px solid var(--e500);"><div class="stat-label" style="color:var(--e500);">Pending Reviews</div><div class="stat-val" style="color:var(--e500);">12</div><div class="stat-sub neg">Abnormal flags</div></div><div class="stat-card"><div class="stat-label">Reports This Week</div><div class="stat-val">31</div><div class="stat-sub">+5 vs last week</div></div></div>
+<div class="g2">
+<div class="card"><div class="fb mb3"><div class="sec-title" style="margin-bottom:0;">Patients Needing Attention</div><button class="btn bg btn-sm" style="color:var(--t600)">View All →</button></div>
+<div class="pat-row" style="border-left:3px solid var(--e500);padding-left:10px;"><div class="pat-av" style="background:var(--e100);color:var(--e700);">FK</div><div style="flex:1;"><div class="pat-name">Fatima Khan, 58F</div><div class="pat-meta">Type 2 Diabetes, Hypertension · Dec 15</div><div class="pat-conds"><span class="tag tag-r">Glucose 168</span><span class="tag tag-r">HbA1c 8.4%</span><span class="tag tag-r">LDL 156</span></div></div><button class="btn btn-sm bp" onclick="show('cs')">View</button></div>
+<div class="pat-row" style="border-left:3px solid var(--w500);padding-left:10px;"><div class="pat-av" style="background:var(--w100);color:var(--w700);">SB</div><div style="flex:1;"><div class="pat-name">Sara Bibi, 45F</div><div class="pat-meta">Thyroid · Nov 10</div><div class="pat-conds"><span class="tag" style="background:var(--w100);color:var(--w700);">TSH elevated</span></div></div><button class="btn btn-sm bs">View</button></div>
+<div class="pat-row" style="border-left:3px solid var(--e500);padding-left:10px;"><div class="pat-av" style="background:var(--e100);color:var(--e700);">MA</div><div style="flex:1;"><div class="pat-name">Muhammad Ali, 62M</div><div class="pat-meta">Renal disease · Nov 8</div><div class="pat-conds"><span class="tag tag-r">Creatinine high</span></div></div><button class="btn btn-sm bs">View</button></div>
+</div>
+<div class="card"><div class="sec-title">Recent Activity</div><div style="font-size:11px;font-weight:700;color:var(--n400);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;">TODAY</div>
+<div class="act-item"><div class="act-icon" style="background:var(--t100);color:var(--t700);">↑</div><div style="flex:1;"><div style="font-size:13.5px;color:var(--n900);"><strong>Fatima K.</strong> uploaded a new blood report</div><div style="font-size:11.5px;color:var(--n500);margin-top:2px;">2 minutes ago</div></div><span class="badge ba">3 abnormal</span></div>
+<div class="act-item"><div class="act-icon" style="background:var(--e100);color:var(--e700);">!</div><div style="flex:1;"><div style="font-size:13.5px;color:var(--n900);"><strong>Ahmed R.</strong> has abnormal glucose value</div><div style="font-size:11.5px;color:var(--n500);margin-top:2px;">15 minutes ago</div></div><button class="btn btn-sm bs">Review</button></div>
+<div class="act-item"><div class="act-icon" style="background:var(--s100);color:var(--s700);">✓</div><div style="flex:1;"><div style="font-size:13.5px;color:var(--n900);"><strong>Sara M.</strong> accepted your recommendation</div><div style="font-size:11.5px;color:var(--n500);margin-top:2px;">1 hour ago</div></div></div>
+<div style="font-size:11px;font-weight:700;color:var(--n400);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 10px;">YESTERDAY</div>
+<div class="act-item"><div class="act-icon" style="background:var(--t100);color:var(--t700);">↑</div><div style="flex:1;"><div style="font-size:13.5px;color:var(--n900);"><strong>Ali K.</strong> uploaded a kidney function report</div><div style="font-size:11.5px;color:var(--n500);margin-top:2px;">Yesterday, 4:30 PM</div></div></div>
+<div class="act-item"><div class="act-icon" style="background:var(--t100);color:var(--t700);">+</div><div style="flex:1;"><div style="font-size:13.5px;color:var(--n900);">New patient <strong>Zainab M.</strong> linked to your account</div><div style="font-size:11.5px;color:var(--n500);margin-top:2px;">Yesterday, 2:15 PM</div></div></div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- ═══ CLINICAL SUMMARY ═══ -->
+<div id="cs" class="screen">
+<div class="topbar"><button class="btn bg btn-sm" onclick="show('dd')" style="color:var(--n600);">← Back</button><div class="tb-title" style="margin-left:8px;">Fatima Khan — Clinical Summary</div><div class="tb-right"><button class="btn bs btn-sm">Print</button><button class="btn bs btn-sm">Export PDF</button></div></div>
+<div style="display:flex;flex-direction:column;gap:16px;">
+<!-- Patient Header -->
+<div class="card" style="background:var(--t900);border-color:var(--t800);"><div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;"><div class="pat-av" style="width:52px;height:52px;font-size:16px;background:var(--t700);color:#fff;">FK</div><div style="flex:1;"><div style="font-size:18px;font-weight:700;color:#fff;">Fatima Khan, 58F</div><div style="font-size:13px;color:rgba(255,255,255,.6);margin-top:2px;">HS-ID: 2024-1247 · Blood Type: O+ · +92-3XX-XXXXXXX</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"><span class="badge" style="background:rgba(255,255,255,.12);color:rgba(255,255,255,.9);font-size:11px;">Type 2 Diabetes</span><span class="badge" style="background:rgba(255,255,255,.12);color:rgba(255,255,255,.9);font-size:11px;">Hypertension</span><span class="badge" style="background:rgba(255,255,255,.12);color:rgba(255,255,255,.9);font-size:11px;">Hypothyroidism</span></div></div><div style="text-align:right;"><div style="font-size:11px;color:rgba(255,255,255,.5);">Linked since</div><div style="font-size:13px;color:rgba(255,255,255,.8);font-weight:500;">March 2025</div><div style="font-size:11px;color:rgba(255,255,255,.5);margin-top:4px;">Emergency: Ali Khan</div></div></div></div>
+<!-- Alert -->
+<div class="card ac"><div class="fg mb2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--e500)" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg><span style="font-size:13.5px;font-weight:700;color:var(--e700);">3 abnormal values in latest report (Dec 5)</span></div><div class="g3" style="gap:10px;"><div style="padding:10px;background:var(--e100);border-radius:6px;border:1px solid #fca5a5;"><div style="font-size:11px;color:var(--e700);font-weight:600;">Fasting Glucose</div><div style="font-size:18px;font-weight:700;color:var(--e500);">168 mg/dL</div><div style="font-size:11px;color:var(--e500);">Ref: 70–100</div></div><div style="padding:10px;background:var(--e100);border-radius:6px;border:1px solid #fca5a5;"><div style="font-size:11px;color:var(--e700);font-weight:600;">HbA1c</div><div style="font-size:18px;font-weight:700;color:var(--e500);">8.4%</div><div style="font-size:11px;color:var(--e500);">Ref: &lt;5.7</div></div><div style="padding:10px;background:var(--e100);border-radius:6px;border:1px solid #fca5a5;"><div style="font-size:11px;color:var(--e700);font-weight:600;">LDL</div><div style="font-size:18px;font-weight:700;color:var(--e500);">156 mg/dL</div><div style="font-size:11px;color:var(--e500);">Ref: &lt;100</div></div></div></div>
+<!-- Trends + Reports -->
+<div class="g2">
+<div class="card"><div class="fb mb3"><div class="card-title" style="margin-bottom:0;">Key Biomarker Trends (6M)</div></div>
+<div class="sp-row"><div class="sp-name">Glucose (F)</div><svg class="sp-svg" height="28" viewBox="0 0 120 28"><polyline points="5,22 30,18 55,14 80,16 105,10" fill="none" stroke="#c44d4d" stroke-width="2" stroke-linejoin="round"/><circle cx="105" cy="10" r="3" fill="#c44d4d"/></svg><div class="sp-val" style="color:var(--e500);font-size:12px;">168 ↑</div><button class="btn bg btn-sm" style="padding:0 6px;font-size:11px;color:var(--t600);">Full</button></div>
+<div class="sp-row"><div class="sp-name">HbA1c</div><svg class="sp-svg" height="28" viewBox="0 0 120 28"><polyline points="5,16 30,18 55,20 80,19 105,22" fill="none" stroke="#e6a23c" stroke-width="2" stroke-linejoin="round"/><circle cx="105" cy="22" r="3" fill="#e6a23c"/></svg><div class="sp-val" style="color:var(--w700);font-size:12px;">8.4% →</div><button class="btn bg btn-sm" style="padding:0 6px;font-size:11px;color:var(--t600);">Full</button></div>
+<div class="sp-row"><div class="sp-name">LDL</div><svg class="sp-svg" height="28" viewBox="0 0 120 28"><polyline points="5,10 30,13 55,11 80,14 105,10" fill="none" stroke="#c44d4d" stroke-width="2" stroke-linejoin="round"/><circle cx="105" cy="10" r="3" fill="#c44d4d"/></svg><div class="sp-val" style="color:var(--e500);font-size:12px;">156 ↑</div><button class="btn bg btn-sm" style="padding:0 6px;font-size:11px;color:var(--t600);">Full</button></div>
+<div class="sp-row"><div class="sp-name">TSH</div><svg class="sp-svg" height="28" viewBox="0 0 120 28"><polyline points="5,14 30,13 55,14 80,13 105,13" fill="none" stroke="#3d9970" stroke-width="2" stroke-linejoin="round"/><circle cx="105" cy="13" r="3" fill="#3d9970"/></svg><div class="sp-val" style="color:var(--s700);font-size:12px;">2.8 ✓</div><button class="btn bg btn-sm" style="padding:0 6px;font-size:11px;color:var(--t600);">Full</button></div>
+</div>
+<div class="card"><div class="card-title">Recent Reports (Last 5)</div><table class="data-table"><thead><tr><th>Date</th><th>Lab</th><th>Type</th><th>Flags</th></tr></thead><tbody><tr><td>Dec 5</td><td>Aga Khan</td><td>Blood Sugar</td><td><span class="badge ba">3</span></td></tr><tr><td>Nov 12</td><td>Chughtai</td><td>Lipid Panel</td><td><span class="badge ba">1</span></td></tr><tr><td>Oct 28</td><td>Aga Khan</td><td>Thyroid</td><td><span class="badge bn">0</span></td></tr><tr><td>Sep 30</td><td>Chughtai</td><td>Blood Sugar</td><td><span class="badge ba">2</span></td></tr><tr><td>Sep 5</td><td>Aga Khan</td><td>Kidney</td><td><span class="badge bb">1</span></td></tr></tbody></table></div>
+</div>
+<!-- Meds + Recommendations -->
+<div class="g2">
+<div class="card"><div class="card-title">Current Medications</div><div style="display:flex;flex-direction:column;gap:8px;"><div style="display:flex;align-items:center;gap:10px;padding:8px;background:var(--n50);border-radius:6px;"><span style="font-size:13px;font-weight:500;color:var(--n900);flex:1;">Metformin 500mg</span><span class="text-xs">Twice daily</span></div><div style="display:flex;align-items:center;gap:10px;padding:8px;background:var(--n50);border-radius:6px;"><span style="font-size:13px;font-weight:500;color:var(--n900);flex:1;">Amlodipine 5mg</span><span class="text-xs">Once daily</span></div><div style="display:flex;align-items:center;gap:10px;padding:8px;background:var(--n50);border-radius:6px;"><span style="font-size:13px;font-weight:500;color:var(--n900);flex:1;">Levothyroxine 50mcg</span><span class="text-xs">Morning</span></div><div style="display:flex;align-items:center;gap:10px;padding:8px;background:var(--n50);border-radius:6px;"><span style="font-size:13px;font-weight:500;color:var(--n900);flex:1;">Atorvastatin 20mg</span><span class="text-xs">Nightly</span></div></div></div>
+<div class="card"><div class="fb mb2"><div class="card-title" style="margin-bottom:0;">My Recommendations</div><button class="btn bp btn-sm" onclick="show('ar')">+ Add New</button></div>
+<div class="tl-item"><div class="tl-dot alert" style="width:28px;height:28px;font-size:10px;">!</div><div><div class="tl-date">Dec 5 · HIGH</div><div class="tl-title" style="font-size:13px;">Adjust Metformin to 750mg BID. Recheck in 2 weeks.</div></div></div>
+<div class="tl-item"><div class="tl-dot" style="background:var(--w100);border-color:var(--w500);width:28px;height:28px;font-size:10px;color:var(--w700);">M</div><div><div class="tl-date">Nov 12 · MEDIUM</div><div class="tl-title" style="font-size:13px;">Continue current plan. Recheck HbA1c in 3 months.</div></div></div>
+<div class="disclaimer mt2">Clinical decisions should be based on your full assessment, not solely on patient-provided data.</div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- ═══ ADD RECOMMENDATION ═══ -->
+<div id="ar" class="screen">
+<div class="topbar"><button class="btn bg btn-sm" onclick="show('cs')" style="color:var(--n600);">← Back</button><div class="tb-title" style="margin-left:8px;">Add Recommendation — Fatima Khan</div></div>
+<div style="max-width:720px;display:flex;flex-direction:column;gap:16px;">
+<div class="card">
+<div class="sec-title">Recommendation Type</div>
+<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:20px;">
+<div style="border:2px solid var(--t400);background:var(--t50);border-radius:8px;padding:10px 6px;text-align:center;cursor:pointer;font-size:12px;font-weight:600;color:var(--t800);">Follow-up Test</div>
+<div style="border:1px solid var(--n200);border-radius:8px;padding:10px 6px;text-align:center;cursor:pointer;font-size:12px;color:var(--n600);">Medication Adj.</div>
+<div style="border:1px solid var(--n200);border-radius:8px;padding:10px 6px;text-align:center;cursor:pointer;font-size:12px;color:var(--n600);">Lifestyle Advice</div>
+<div style="border:1px solid var(--n200);border-radius:8px;padding:10px 6px;text-align:center;cursor:pointer;font-size:12px;color:var(--n600);">Referral</div>
+<div style="border:1px solid var(--n200);border-radius:8px;padding:10px 6px;text-align:center;cursor:pointer;font-size:12px;color:var(--n600);">General Note</div>
+</div>
+<div class="form-group"><div class="form-label">Recommendation <span style="color:var(--e500);">*</span></div><textarea class="fta" rows="5" style="min-height:120px;">Repeat fasting glucose and HbA1c in 2 weeks. Patient should continue Metformin 750mg BID and maintain low-carbohydrate diet. Consider referral to dietician if glucose remains above 150 mg/dL.</textarea><div class="form-helper">2000 characters max · Current: 198</div></div>
+<div class="form-group"><div class="form-label">Quick Templates</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn bs btn-sm">Recheck in 1 month</button><button class="btn bs btn-sm">Continue medication</button><button class="btn bs btn-sm">Lifestyle modification</button><button class="btn bs btn-sm">Urgent referral</button></div></div>
+<div class="g2">
+<div class="form-group"><div class="form-label">Follow-up Date</div><input type="date" class="fi" value="2025-12-29"></div>
+<div class="form-group"><div class="form-label">Urgency Level <span style="color:var(--e500);">*</span></div><div style="display:flex;gap:8px;"><div class="urg-opt">Low</div><div class="urg-opt um">Medium</div><div class="urg-opt">High</div></div></div>
+</div>
+<div class="form-group"><div class="form-label">Referenced Reports</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><span class="tag tag-t">Dec 5 — Blood Sugar</span><span class="tag tag-t">Nov 12 — Lipid Panel</span><button class="btn bs btn-sm">+ Add Reference</button></div></div>
+<div style="padding:12px;background:var(--n50);border-radius:8px;margin-bottom:16px;"><label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13.5px;color:var(--n800);"><input type="checkbox" checked style="width:16px;height:16px;accent-color:var(--t600);"> Notify patient immediately via push notification</label></div>
+<div style="display:flex;gap:10px;justify-content:flex-end;"><button class="btn bs" onclick="show('cs')">Cancel</button><button class="btn bs">Save as Draft</button><button class="btn bp btn-lg" onclick="show('cs')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>Save &amp; Send</button></div>
+</div>
+</div>
+</div>
+
+<!-- ═══ PATIENT LOGIN ═══ -->
+<div id="pl" class="screen" style="padding:0;">
+<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(135deg,var(--t900) 0%,var(--t700) 100%);">
+<div style="background:var(--wh);border-radius:var(--rxl);padding:40px;width:100%;max-width:420px;box-shadow:0 20px 60px rgba(13,59,68,.3);">
+<div style="font-size:22px;font-weight:700;color:var(--t700);margin-bottom:6px;">HealthSync</div>
+<div style="font-size:13px;color:var(--n500);margin-bottom:28px;">Welcome back. Enter your phone number to continue.</div>
+<div class="form-group"><div class="form-label">Phone Number</div><input type="tel" class="fi" placeholder="+92 3XX XXX XXXX" value="+92 312 345 6789" style="font-size:15px;height:48px;"></div>
+<button class="btn bp btn-lg" style="width:100%;margin-bottom:16px;">Send OTP</button>
+<div style="text-align:center;font-size:13px;color:var(--n500);">New to HealthSync? <a href="#" style="color:var(--t600);font-weight:500;">Create Account</a></div>
+<div class="divider"></div>
+<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--t50);border-radius:8px;border:1px solid var(--t200);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--t600)" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg><span style="font-size:12px;color:var(--t700);">256-bit encrypted · Your data is stored securely in Pakistan</span></div>
+</div>
+</div>
+</div>
+
+<!-- ═══ ONBOARDING ═══ -->
+<div id="ob" class="screen" style="padding:0;">
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;min-height:100vh;">
+<div style="background:var(--n50);padding:40px 32px;border-right:1px solid var(--n200);display:flex;flex-direction:column;justify-content:center;">
+<div style="font-size:10px;font-weight:700;color:var(--t600);letter-spacing:.1em;text-transform:uppercase;margin-bottom:18px;">Step 1 — Verify</div>
+<div style="font-size:20px;font-weight:700;color:var(--n900);margin-bottom:5px;">Enter OTP</div>
+<div style="font-size:13.5px;color:var(--n500);margin-bottom:26px;">We sent a 6-digit code to +92 312 345 6789</div>
+<div style="display:flex;gap:8px;margin-bottom:14px;"><input type="text" class="otp-inp" maxlength="1" value="4"><input type="text" class="otp-inp" maxlength="1" value="7"><input type="text" class="otp-inp" maxlength="1" value="2"><input type="text" class="otp-inp" maxlength="1" value=""><input type="text" class="otp-inp" maxlength="1" value=""><input type="text" class="otp-inp" maxlength="1" value=""></div>
+<div style="font-size:12.5px;color:var(--n500);margin-bottom:20px;">Resend code in <span style="color:var(--t600);font-weight:600;">00:42</span></div>
+<button class="btn bp btn-lg">Verify →</button>
+</div>
+<div style="background:var(--wh);padding:40px 32px;border-right:1px solid var(--n200);display:flex;flex-direction:column;justify-content:center;">
+<div style="font-size:10px;font-weight:700;color:var(--t600);letter-spacing:.1em;text-transform:uppercase;margin-bottom:18px;">Step 2 — Profile</div>
+<div style="font-size:20px;font-weight:700;color:var(--n900);margin-bottom:5px;">Your Details</div>
+<div style="font-size:13.5px;color:var(--n500);margin-bottom:22px;">Tell us a little about yourself</div>
+<div class="form-group"><div class="form-label">Full Name <span style="color:var(--e500);">*</span></div><input type="text" class="fi" value="Fatima Khan"></div>
+<div class="form-group"><div class="form-label">Date of Birth <span style="color:var(--e500);">*</span></div><input type="date" class="fi" value="1966-07-14"></div>
+<div class="form-group"><div class="form-label">Gender <span style="color:var(--e500);">*</span></div><select class="fsel"><option>Female</option><option>Male</option><option>Other</option><option>Prefer not to say</option></select></div>
+<button class="btn bp btn-lg">Continue →</button>
+</div>
+<div style="background:var(--n50);padding:40px 32px;display:flex;flex-direction:column;justify-content:center;">
+<div style="font-size:10px;font-weight:700;color:var(--t600);letter-spacing:.1em;text-transform:uppercase;margin-bottom:18px;">Step 3 — Language</div>
+<div style="font-size:20px;font-weight:700;color:var(--n900);margin-bottom:5px;">Choose Language</div>
+<div style="font-size:13.5px;color:var(--n500);margin-bottom:22px;">You can change this in Settings anytime</div>
+<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:22px;">
+<div style="border:2px solid var(--t400);background:var(--t50);border-radius:10px;padding:16px;cursor:pointer;display:flex;align-items:center;gap:12px;"><span style="font-size:22px;">🇬🇧</span><div><div style="font-size:15px;font-weight:600;color:var(--t800);">English</div><div style="font-size:12px;color:var(--t600);">Left to right · Default</div></div><span class="badge bt" style="margin-left:auto;">Selected</span></div>
+<div style="border:1px solid var(--n200);border-radius:10px;padding:16px;cursor:pointer;display:flex;align-items:center;gap:12px;"><span style="font-size:22px;">🇵🇰</span><div><div style="font-size:15px;font-weight:600;color:var(--n800);">اردو</div><div style="font-size:12px;color:var(--n500);">Right to left · Nastaliq script</div></div></div>
+</div>
+<button class="btn bp btn-lg" onclick="show('pd')">Get Started →</button>
+<div style="display:flex;justify-content:center;gap:6px;margin-top:20px;">
+<div style="width:6px;height:6px;border-radius:50%;background:var(--n300);"></div>
+<div style="width:6px;height:6px;border-radius:50%;background:var(--n300);"></div>
+<div style="width:18px;height:6px;border-radius:3px;background:var(--t600);"></div>
+</div>
+</div>
+</div>
+</div>
+
+<!-- ═══ DOCTOR LOGIN ═══ -->
+<div id="dl" class="screen" style="padding:0;">
+<div style="min-height:100vh;display:flex;align-items:stretch;">
+<div style="width:420px;background:var(--t900);padding:48px 40px;display:flex;flex-direction:column;justify-content:center;flex-shrink:0;">
+<div style="font-size:26px;font-weight:700;color:#fff;margin-bottom:6px;">HealthSync</div>
+<div style="font-size:14px;color:rgba(255,255,255,.5);margin-bottom:48px;">Doctor Portal · Secure Access</div>
+<div style="display:flex;flex-direction:column;gap:22px;">
+<div style="display:flex;gap:14px;align-items:flex-start;"><div style="width:36px;height:36px;border-radius:8px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px;">⚡</div><div><div style="font-size:14px;font-weight:600;color:rgba(255,255,255,.9);margin-bottom:2px;">30-second patient summary</div><div style="font-size:12px;color:rgba(255,255,255,.45);">Complete history at a glance, not a 15-minute paper chase</div></div></div>
+<div style="display:flex;gap:14px;align-items:flex-start;"><div style="width:36px;height:36px;border-radius:8px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px;">📊</div><div><div style="font-size:14px;font-weight:600;color:rgba(255,255,255,.9);margin-bottom:2px;">Longitudinal biomarker trends</div><div style="font-size:12px;color:rgba(255,255,255,.45);">Spot patterns across months of data</div></div></div>
+<div style="display:flex;gap:14px;align-items:flex-start;"><div style="width:36px;height:36px;border-radius:8px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px;">🔒</div><div><div style="font-size:14px;font-weight:600;color:rgba(255,255,255,.9);margin-bottom:2px;">PMDC-verified identity</div><div style="font-size:12px;color:rgba(255,255,255,.45);">End-to-end encrypted, audit-logged access</div></div></div>
+</div>
+</div>
+<div style="flex:1;background:var(--wh);display:flex;align-items:center;justify-content:center;padding:48px;">
+<div style="width:100%;max-width:380px;">
+<div style="font-size:22px;font-weight:700;color:var(--n900);margin-bottom:6px;">Welcome back, Doctor</div>
+<div style="font-size:13.5px;color:var(--n500);margin-bottom:32px;">Sign in to your HealthSync portal</div>
+<div class="form-group"><div class="form-label">Email or Phone</div><input type="email" class="fi" placeholder="doctor@hospital.pk" style="height:46px;font-size:14px;"></div>
+<div class="form-group"><div class="form-label">Password</div><div style="position:relative;"><input type="password" class="fi" value="••••••••" style="height:46px;font-size:14px;padding-right:44px;"><div style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--n500);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></div></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;"><label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--n700);cursor:pointer;"><input type="checkbox" checked style="accent-color:var(--t600);"> Remember me</label><a href="#" style="font-size:13px;color:var(--t600);">Forgot password?</a></div>
+<button class="btn bp btn-lg" style="width:100%;margin-bottom:14px;" onclick="show('dd')">Sign In →</button>
+<div style="text-align:center;font-size:13px;color:var(--n500);">New physician? <a href="#" style="color:var(--t600);font-weight:500;">Register with PMDC</a></div>
+<div class="divider"></div>
+<div style="background:var(--n50);border:1px solid var(--n200);border-radius:var(--rlg);padding:12px 14px;"><div style="font-size:11px;font-weight:700;color:var(--n500);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">2-Factor Auth</div><div style="font-size:12.5px;color:var(--n600);line-height:1.5;">After sign-in, you'll verify via SMS or your authenticator app.</div></div>
+</div>
+</div>
+</div>
+</div>
+
+</div><!-- /.main -->
+</div><!-- /.shell -->
+<script>
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  var s=document.getElementById(id);
+  if(s)s.classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(function(btn){
+    var oc=btn.getAttribute('onclick')||'';
+    if(oc.indexOf("'"+id+"'")>-1)btn.classList.add('active');
+  });
+  window.scrollTo(0,0);
+}
+</script>
+</body>
+</html>

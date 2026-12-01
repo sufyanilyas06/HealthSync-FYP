@@ -1,0 +1,45 @@
+# HealthSync Backend Dependencies
+# Python 3.10+ / 3.12 compatible
+
+# Core Framework & Server
+fastapi>=0.111.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+email-validator>=2.1.0
+python-multipart>=0.0.9
+
+# Database & ORM
+SQLAlchemy>=2.0.30
+alembic>=1.13.1
+psycopg2-binary>=2.9.9
+
+# Security & Authentication
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+bcrypt>=4.1.3
+python-dotenv>=1.0.1
+firebase-admin>=6.5.0
+
+# AI & OCR Pipeline
+# Note: For PaddleOCR, install paddlepaddle according to your CUDA/CPU setup.
+# CPU: pip install paddlepaddle
+# GPU: pip install paddlepaddle-gpu
+paddleocr>=2.7.3
+paddlepaddle>=2.6.0; sys_platform != "win32" or python_version < "3.13"
+opencv-python-headless>=4.9.0.80
+pillow>=10.3.0
+numpy>=1.26.0
+
+# Machine Learning & Analytics
+scikit-learn>=1.4.2
+joblib>=1.4.2
+
+# Synthetic Data & Document Generation
+reportlab>=4.2.0
+Faker>=25.0.0
+
+# Testing & Quality Assurance
+pytest>=8.2.0
+pytest-asyncio>=0.23.6
+httpx>=0.27.0

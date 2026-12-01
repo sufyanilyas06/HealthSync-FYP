@@ -1,0 +1,51 @@
+name: healthsync_mobile
+description: "HealthSync - AI-Powered Personal Health Record & Diagnostic Analytics Mobile App"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.2.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State Management & Architecture
+  provider: ^6.1.2
+
+  # Networking & HTTP
+  dio: ^5.4.3+1
+  http: ^1.2.1
+
+  # Local Offline Storage (SDS US-17, NFR-A-01)
+  sqflite: ^2.3.3+1
+  path_provider: ^2.1.3
+  path: ^1.9.0
+  flutter_secure_storage: ^9.2.2
+
+  # Hardware & Media Access (Camera Capture for Lab Reports)
+  camera: ^0.10.5+9
+  image_picker: ^1.1.2
+
+  # Data Visualization (Longitudinal Biomarker Graphs)
+  fl_chart: ^0.68.0
+
+  # Doctor Linking & Security (QR Code Generator)
+  qr_flutter: ^4.1.0
+
+  # UI Design Tokens & Typography
+  google_fonts: ^6.2.1
+  intl: ^0.19.0
+
+  # Firebase Suite (Authentication & Push Notifications)
+  firebase_core: ^3.1.0
+  firebase_auth: ^5.1.0
+  firebase_messaging: ^15.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.2
+
+flutter:
+  uses-material-design: true
