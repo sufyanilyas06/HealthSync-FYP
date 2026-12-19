@@ -27,7 +27,7 @@ class ApiClient {
   static const String keyUserPin = 'healthsync_user_pin';
   static const String keyUserProfileJson = 'healthsync_user_profile_json';
   static const String keyOnboardingSeen = 'healthsync_onboarding_seen';
-  static const String keyCustomBaseUrl = 'healthsync_custom_base_url';
+  static const String keyCustomBaseUrl = 'healthsync_cloud_base_url_v2';
 
   // Base API configuration (Live Cloud Production Backend on Render + Supabase)
   static const String defaultBaseUrl = 'https://healthsync-backend-2i2a.onrender.com';
@@ -36,8 +36,8 @@ class ApiClient {
     dio = Dio(
       BaseOptions(
         baseUrl: defaultBaseUrl,
-        connectTimeout: const Duration(seconds: 40),
-        receiveTimeout: const Duration(seconds: 45),
+        connectTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 60),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -52,12 +52,85 @@ class ApiClient {
   Future<void> _loadCustomUrl() async {
     try {
       final savedUrl = await _storage.read(key: keyCustomBaseUrl);
-      if (savedUrl != null &&
-          savedUrl.trim().isNotEmpty &&
-          !savedUrl.contains('192.168.100.51')) {
+      if (savedUrl != null && savedUrl.trim().isNotEmpty) {
         dio.options.baseUrl = savedUrl.trim();
       }
     } catch (_) {}
+  }
+
+  /// Self-heals offline local sessions: if the user registered while Render was waking up
+  /// (leaving a `local_jwt_` token), automatically registers/syncs them with the live cloud backend
+  /// and saves a real JWT so QR linking and cloud sync work seamlessly.
+  Future<bool> ensureCloudSession() async {
+    final token = await getAccessToken();
+    final uid = await getUserId();
+    final isLocalToken = token == null || token.isEmpty || token.startsWith('local_') || (uid != null && uid.startsWith('local_'));
+    if (!isLocalToken) return true;
+
+    final phone = await getUserPhone();
+    final pin = await getUserPin();
+    final profile = await getProfileMap() ?? {};
+    final fullName = (await getUserName()) ?? profile['full_name']?.toString() ?? 'HealthSync Patient';
+
+    if (phone == null || phone.isEmpty || pin == null || pin.length < 4) {
+      return false;
+    }
+
+    try {
+      // Try PIN login first in case account already exists on cloud DB
+      final loginRes = await dio.post(
+        '/api/auth/pin-login',
+        data: {'phone_number': phone, 'pin': pin},
+      );
+      if (loginRes.statusCode == 200 && loginRes.data != null) {
+        final d = loginRes.data;
+        await saveAuthSession(
+          accessToken: d['jwt'] ?? '',
+          refreshToken: d['refresh_token'] ?? '',
+          userId: d['user_id'] ?? '',
+          role: 'patient',
+          fullName: d['full_name'] ?? fullName,
+          phoneNumber: phone,
+          pin: pin,
+          profile: d['profile'] is Map ? Map<String, dynamic>.from(d['profile']) : profile,
+        );
+        return true;
+      }
+    } catch (_) {}
+
+    try {
+      // Otherwise complete-profile on cloud DB to mint a real JWT
+      final compRes = await dio.post(
+        '/api/auth/complete-profile',
+        data: {
+          'phone_number': phone,
+          'full_name': fullName,
+          'date_of_birth': profile['date_of_birth'] ?? '1998-06-15',
+          'gender': profile['gender'] ?? 'Male',
+          'blood_group': profile['blood_group'] ?? 'O+',
+          'chronic_conditions': profile['chronic_conditions'] ?? 'None reported',
+          'current_medications': profile['current_medications'] ?? 'None reported',
+          'allergies': profile['allergies'] ?? 'No known allergies',
+          'pin': pin,
+        },
+      );
+      if ((compRes.statusCode == 200 || compRes.statusCode == 201) && compRes.data != null) {
+        final d = compRes.data;
+        await saveAuthSession(
+          accessToken: d['jwt'] ?? '',
+          refreshToken: d['refresh_token'] ?? '',
+          userId: d['user_id'] ?? '',
+          role: 'patient',
+          fullName: d['full_name'] ?? fullName,
+          phoneNumber: phone,
+          pin: pin,
+          profile: d['profile'] is Map ? Map<String, dynamic>.from(d['profile']) : profile,
+        );
+        return true;
+      }
+    } catch (_) {}
+
+    return false;
   }
 
   Future<void> updateBaseUrl(String newBaseUrl) async {

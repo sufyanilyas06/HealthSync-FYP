@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -81,6 +82,7 @@ class _QrShareScreenState extends State<QrShareScreen> {
   Future<void> _fetchActiveLinks() async {
     setState(() => _isLoadingLinks = true);
     try {
+      await ApiClient.instance.ensureCloudSession();
       final response = await ApiClient.instance.get('/api/linking/patient/active');
       if (response.statusCode == 200 && response.data != null) {
         final rawLinks = (response.data['links'] as List<dynamic>? ?? [])
@@ -109,6 +111,9 @@ class _QrShareScreenState extends State<QrShareScreen> {
     });
 
     try {
+      // Self-heal offline local session if user registered while server was waking up
+      await ApiClient.instance.ensureCloudSession();
+
       final payload = <String, dynamic>{};
       if (qrPayload != null && qrPayload.isNotEmpty) payload['qr_payload'] = qrPayload;
       if (pairingCode != null && pairingCode.isNotEmpty) payload['pairing_code'] = pairingCode;
@@ -121,14 +126,33 @@ class _QrShareScreenState extends State<QrShareScreen> {
           await _confirmConsent(docInfo);
         }
       }
-    } catch (e) {
-      String msg = 'Invalid or expired Doctor QR / pairing code. Ask your doctor to refresh it.';
-      final raw = e.toString();
-      if (raw.contains('410') || raw.contains('expired')) {
+    } on DioException catch (e) {
+      String msg = 'Unable to connect to HealthSync server. Please check internet and try again.';
+      final statusCode = e.response?.statusCode;
+      final serverDetail = (e.response?.data is Map) ? e.response?.data['detail']?.toString() : null;
+
+      if (serverDetail != null && serverDetail.isNotEmpty) {
+        msg = serverDetail;
+      } else if (statusCode == 401) {
+        msg = 'Session expired. Please Log Out from Profile and sign in once to refresh your cloud session.';
+      } else if (statusCode == 410) {
         msg = 'This Doctor QR code has expired (5-minute limit). Ask your doctor to tap Rotate QR.';
-      } else if (raw.contains('401')) {
-        msg = 'Session expired. Please re-enter your 4-digit PIN and try again.';
+      } else if (statusCode == 404) {
+        msg = 'Invalid QR code or 6-digit pairing code. Ask your doctor to refresh their QR code.';
+      } else if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionError) {
+        msg = 'Cloud server is waking up or unreachable (${ApiClient.instance.currentBaseUrl}). Wait 10s and retry.';
       }
+
+      if (mounted) {
+        setState(() => _errorMessage = msg);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(backgroundColor: AppColors.e500, content: Text(msg)),
+        );
+      }
+    } catch (e) {
+      final msg = 'Error linking doctor: $e';
       if (mounted) {
         setState(() => _errorMessage = msg);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -606,63 +630,48 @@ class _QrShareScreenState extends State<QrShareScreen> {
                   style: GoogleFonts.dmSans(fontSize: 12, color: AppColors.n600),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _codeController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          LengthLimitingTextInputFormatter(6),
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        style: GoogleFonts.dmMono(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 6,
-                          color: AppColors.t900,
-                        ),
-                        textAlign: TextAlign.center,
-                        decoration: InputDecoration(
-                          hintText: '000000',
-                          hintStyle: GoogleFonts.dmMono(color: AppColors.n300, letterSpacing: 6),
-                          filled: true,
-                          fillColor: AppColors.n50,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(color: AppColors.n300),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.t600,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                        ),
-                        onPressed: _isProcessingScan
-                            ? null
-                            : () {
-                                final code = _codeController.text.trim();
-                                if (code.length != 6) {
-                                  setState(() => _errorMessage = 'Please enter all 6 digits.');
-                                  return;
-                                }
-                                _previewAndConfirm(pairingCode: code);
-                              },
-                        child: Text(
-                          'Connect',
-                          style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, fontSize: 13.5),
-                        ),
-                      ),
-                    ),
+                TextField(
+                  controller: _codeController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(6),
+                    FilteringTextInputFormatter.digitsOnly,
                   ],
+                  style: GoogleFonts.dmMono(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 8,
+                    color: AppColors.t900,
+                  ),
+                  textAlign: TextAlign.center,
+                  decoration: InputDecoration(
+                    hintText: '000000',
+                    hintStyle: GoogleFonts.dmMono(color: AppColors.n300, letterSpacing: 8),
+                    filled: true,
+                    fillColor: AppColors.n50,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.t300, width: 1.5),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: const BorderSide(color: AppColors.t600, width: 2.0),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ActionButton(
+                  label: _isProcessingScan ? 'Connecting...' : 'Connect with 6-Digit Code →',
+                  isLoading: _isProcessingScan,
+                  onPressed: () {
+                    final code = _codeController.text.trim();
+                    if (code.length != 6) {
+                      setState(() => _errorMessage = 'Please enter all 6 digits.');
+                      return;
+                    }
+                    _previewAndConfirm(pairingCode: code);
+                  },
                 ),
                 if (_errorMessage != null) ...[
                   const SizedBox(height: 8),

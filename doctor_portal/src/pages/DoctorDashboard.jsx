@@ -77,7 +77,8 @@ export default function DoctorDashboard() {
   useEffect(() => {
     const tick = setInterval(() => {
       setQrSecondsLeft((prev) => {
-        if (prev <= 1) {
+        if (prev <= 0) return 0;
+        if (prev === 1) {
           refreshPairingQr();
           return 300;
         }
