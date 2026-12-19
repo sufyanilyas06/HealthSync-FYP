@@ -6,6 +6,7 @@ Enforces 60-minute token expiry, 7-day refresh token rotation, and 24-hour scope
 
 import os
 import hashlib
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 from jose import jwt, JWTError
@@ -20,6 +21,30 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 _firebase_initialized = False
 
 
+def hash_password_pbkdf2(password: str) -> str:
+    """Hashes a user password using PBKDF2-HMAC-SHA256 with a unique 16-byte random salt."""
+    salt = secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120000)
+    return f"pbkdf2_sha256${salt}${dk.hex()}"
+
+
+def verify_password_pbkdf2(plain_password: str, stored_hash: Optional[str]) -> bool:
+    """Verifies a plaintext password against a stored PBKDF2 or bcrypt hash."""
+    if not plain_password or not stored_hash:
+        return False
+    if stored_hash.startswith("pbkdf2_sha256$"):
+        try:
+            _, salt, expected_hex = stored_hash.split("$", 2)
+            dk = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), salt.encode("utf-8"), 120000)
+            return secrets.compare_digest(dk.hex(), expected_hex)
+        except Exception:
+            return False
+    try:
+        return pwd_context.verify(plain_password, stored_hash)
+    except Exception:
+        return False
+
+
 def hash_pin(pin: str) -> str:
     """Hashes a 4-6 digit security PIN using PBKDF2-HMAC-SHA256."""
     salt = settings.JWT_SECRET_KEY.encode("utf-8")
@@ -31,7 +56,7 @@ def verify_pin(plain_pin: str, hashed_pin: Optional[str]) -> bool:
     """Verifies a plain PIN against the stored PBKDF2-HMAC-SHA256 hash."""
     if not hashed_pin or not plain_pin:
         return False
-    return hash_pin(plain_pin) == hashed_pin
+    return secrets.compare_digest(hash_pin(plain_pin), hashed_pin)
 
 
 def get_password_hash(password: str) -> str:

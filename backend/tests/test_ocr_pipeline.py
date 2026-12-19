@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.main import app
+from app.auth.security import create_access_token
 from app.services.image_preprocessor import (
     check_image_legibility,
     deskew_image,
@@ -167,13 +168,15 @@ def test_upload_endpoint_hitl_no_auto_commit():
     but MUST NOT automatically commit them to the Biomarker_Record database table.
     """
     patient_id = create_test_patient_in_db()
+    headers = {"Authorization": f"Bearer {create_access_token({'sub': patient_id, 'role': 'patient'})}"}
     img_path = get_sample_report_path()
 
     with open(img_path, "rb") as f:
         response = client.post(
             "/api/reports/upload",
             data={"patient_id": patient_id},
-            files={"file": ("report_scan.png", f, "image/png")}
+            files={"file": ("report_scan.png", f, "image/png")},
+            headers=headers
         )
 
     assert response.status_code == 200
@@ -206,6 +209,7 @@ def test_tc06_verify_and_commit_endpoint():
     PUT /api/reports/{id}/verify commits verified values transactionally and marks status 'verified'.
     """
     patient_id = create_test_patient_in_db()
+    headers = {"Authorization": f"Bearer {create_access_token({'sub': patient_id, 'role': 'patient'})}"}
     img_path = get_sample_report_path()
 
     # 1. Upload
@@ -213,7 +217,8 @@ def test_tc06_verify_and_commit_endpoint():
         up_res = client.post(
             "/api/reports/upload",
             data={"patient_id": patient_id},
-            files={"file": ("report_scan.png", f, "image/png")}
+            files={"file": ("report_scan.png", f, "image/png")},
+            headers=headers
         )
     assert up_res.status_code == 200
     report_id = up_res.json()["report_id"]
@@ -242,7 +247,7 @@ def test_tc06_verify_and_commit_endpoint():
         ]
     }
 
-    verify_res = client.put(f"/api/reports/{report_id}/verify", json=verification_payload)
+    verify_res = client.put(f"/api/reports/{report_id}/verify", json=verification_payload, headers=headers)
     assert verify_res.status_code == 200
     v_data = verify_res.json()
     assert v_data["status"] == "success"
@@ -270,13 +275,15 @@ def test_tc06_verify_and_commit_endpoint():
 def test_verify_without_confirm_rejected():
     """Verifies that submitting verify request with confirm=False is rejected with 400 Bad Request."""
     patient_id = create_test_patient_in_db()
+    headers = {"Authorization": f"Bearer {create_access_token({'sub': patient_id, 'role': 'patient'})}"}
     img_path = get_sample_report_path()
 
     with open(img_path, "rb") as f:
         up_res = client.post(
             "/api/reports/upload",
             data={"patient_id": patient_id},
-            files={"file": ("report_scan.png", f, "image/png")}
+            files={"file": ("report_scan.png", f, "image/png")},
+            headers=headers
         )
     report_id = up_res.json()["report_id"]
 
@@ -287,6 +294,6 @@ def test_verify_without_confirm_rejected():
             {"marker_name": "Hemoglobin", "extracted_value": 13.0, "unit": "g/dL", "risk_flag": "normal"}
         ]
     }
-    res = client.put(f"/api/reports/{report_id}/verify", json=reject_payload)
+    res = client.put(f"/api/reports/{report_id}/verify", json=reject_payload, headers=headers)
     assert res.status_code == 400
     assert "confirmation" in res.json()["detail"].lower()

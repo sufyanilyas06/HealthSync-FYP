@@ -1,22 +1,35 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Topbar from '../components/Topbar';
-import { DoctorApi } from '../api/client';
+import { DoctorApi, getStoredDoctorProfile } from '../api/client';
 
 export default function AddRecommendation() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const patientId = id || 'p-fk-001';
+  const doctor = getStoredDoctorProfile() || {};
 
+  const [patientName, setPatientName] = useState('Patient');
+  const [recentReports, setRecentReports] = useState([]);
   const [recType, setRecType] = useState('Follow-up Test');
-  const [clinicalNotes, setClinicalNotes] = useState(
-    'Repeat fasting glucose and HbA1c in 2 weeks. Patient should continue Metformin 750mg BID and maintain low-carbohydrate diet. Consider referral to dietician if glucose remains above 150 mg/dL.'
-  );
-  const [followUpDate, setFollowUpDate] = useState('2025-12-29');
-  const [urgencyLevel, setUrgencyLevel] = useState('Medium'); // 'Low', 'Medium', 'High'
+  const [clinicalNotes, setClinicalNotes] = useState('');
+  const [followUpDate, setFollowUpDate] = useState('');
+  const [urgencyLevel, setUrgencyLevel] = useState('Medium');
   const [notifyPatient, setNotifyPatient] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successNotice, setSuccessNotice] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (!id) return;
+    DoctorApi.getClinicalSummary(id)
+      .then((res) => {
+        if (res?.patient?.full_name) setPatientName(res.patient.full_name);
+        if (Array.isArray(res?.recent_reports)) setRecentReports(res.recent_reports);
+      })
+      .catch((err) => {
+        setErrorMsg(err.response?.data?.detail || 'Unable to verify active consent for this patient.');
+      });
+  }, [id]);
 
   const recTypes = [
     'Follow-up Test',
@@ -29,8 +42,8 @@ export default function AddRecommendation() {
   const quickTemplates = [
     { label: 'Recheck in 1 month', text: 'Recheck blood glucose and lipid panel in 1 month. Continue current medication regimen.' },
     { label: 'Continue medication', text: 'Diagnostic indicators are stable. Continue current prescriptions without adjustment. Re-evaluate in 3 months.' },
-    { label: 'Lifestyle modification', text: 'Initiate 30-minute daily moderate cardiovascular exercise and strictly restrict simple sugars and high-glycemic carbohydrates.' },
-    { label: 'Urgent referral', text: 'Immediate consultation with Nephrology/Endocrinology recommended due to acute biomarker elevation.' },
+    { label: 'Lifestyle modification', text: 'Initiate 30-minute daily moderate cardiovascular exercise and reduce refined sugars and saturated fats.' },
+    { label: 'Specialist referral', text: 'Consultation with Endocrinology/Nephrology recommended based on recent biomarker elevations.' },
   ];
 
   const applyTemplate = (templateText) => {
@@ -39,27 +52,32 @@ export default function AddRecommendation() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (clinicalNotes.trim().length < 5) {
+      setErrorMsg('Please enter at least 5 characters of clinical instructions.');
+      return;
+    }
+
     setIsSubmitting(true);
+    setErrorMsg('');
 
     const payload = {
-      patient_id: patientId,
-      doctor_id: 'd-ahmed-001',
-      doctor_name: 'Dr. Ahmed Raza',
-      doctor_specialty: 'Endocrinologist',
-      clinical_notes: clinicalNotes,
+      patient_id: id,
+      doctor_id: doctor.doctor_id,
+      clinical_notes: clinicalNotes.trim(),
       follow_up_date: followUpDate || null,
       urgency_level: urgencyLevel,
-      notify_patient_fcm: notifyPatient,
+      rec_type: recType,
+      patient_fcm_token: notifyPatient ? 'patient_mobile_device' : null,
     };
 
     try {
       await DoctorApi.createRecommendation(payload);
       setSuccessNotice(true);
       setTimeout(() => {
-        navigate(`/summary/${patientId}`);
-      }, 1500);
+        navigate(`/summary/${id}`);
+      }, 1300);
     } catch (err) {
-      alert('Error saving recommendation: ' + (err.response?.data?.detail || err.message));
+      setErrorMsg(err.response?.data?.detail || err.message || 'Error publishing recommendation.');
     } finally {
       setIsSubmitting(false);
     }
@@ -68,9 +86,9 @@ export default function AddRecommendation() {
   return (
     <>
       <Topbar
-        title="Add Recommendation — Fatima Khan"
+        title={`Add Recommendation — ${patientName}`}
         showBack
-        backTo={`/summary/${patientId}`}
+        backTo={`/summary/${id}`}
       />
 
       <div className="page-content" style={{ maxWidth: '760px', margin: '0 auto' }}>
@@ -87,12 +105,26 @@ export default function AddRecommendation() {
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
+              marginBottom: '14px',
             }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M20 6L9 17l-5-5" />
-            </svg>
-            Recommendation saved and dispatched to patient mobile device via FCM!
+            ✓ Recommendation saved and synced to {patientName}'s HealthSync Mobile App!
+          </div>
+        )}
+
+        {errorMsg && (
+          <div
+            style={{
+              padding: '12px 16px',
+              backgroundColor: 'var(--e100)',
+              color: 'var(--e700)',
+              borderRadius: 'var(--rmd)',
+              border: '1px solid #fca5a5',
+              fontSize: '13px',
+              marginBottom: '14px',
+            }}
+          >
+            {errorMsg}
           </div>
         )}
 
@@ -126,7 +158,6 @@ export default function AddRecommendation() {
                       fontSize: '12px',
                       fontWeight: isActive ? '600' : '400',
                       color: isActive ? 'var(--t800)' : 'var(--n600)',
-                      transition: 'all 0.15s',
                     }}
                   >
                     {type}
@@ -144,6 +175,7 @@ export default function AddRecommendation() {
                 rows={5}
                 required
                 maxLength={2000}
+                placeholder="Write clear follow-up instructions, dosage guidance, or lifestyle modifications for the patient…"
                 value={clinicalNotes}
                 onChange={(e) => setClinicalNotes(e.target.value)}
                 style={{ minHeight: '130px', lineHeight: '1.6' }}
@@ -163,7 +195,7 @@ export default function AddRecommendation() {
                     className="btn bs btn-sm"
                     onClick={() => applyTemplate(tmpl.text)}
                   >
-                    {tmpl.label}
+                    + {tmpl.label}
                   </button>
                 ))}
               </div>
@@ -207,20 +239,18 @@ export default function AddRecommendation() {
               </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Referenced Lab Reports</label>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <span className="tag tag-t">Dec 5, 2025 — Blood Sugar</span>
-                <span className="tag tag-t">Nov 12, 2025 — Lipid Panel</span>
-                <button
-                  type="button"
-                  className="btn bs btn-sm"
-                  onClick={() => alert('Referenced diagnostic report linked.')}
-                >
-                  + Add Reference
-                </button>
+            {recentReports.length > 0 && (
+              <div className="form-group">
+                <label className="form-label">Patient's Recent Verified Lab Reports</label>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  {recentReports.slice(0, 3).map((rep) => (
+                    <span key={rep.report_id} className="tag tag-t">
+                      {rep.upload_date} — {rep.report_type || 'Lab Panel'}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             <div
               style={{
@@ -247,7 +277,7 @@ export default function AddRecommendation() {
                   onChange={(e) => setNotifyPatient(e.target.checked)}
                   style={{ width: '16px', height: '16px', accentColor: 'var(--t600)' }}
                 />
-                Notify patient immediately via Firebase Cloud Messaging (FCM) push notification
+                Notify patient immediately via Firebase Cloud Messaging (FCM)
               </label>
             </div>
 
@@ -255,16 +285,9 @@ export default function AddRecommendation() {
               <button
                 type="button"
                 className="btn bs"
-                onClick={() => navigate(`/summary/${patientId}`)}
+                onClick={() => navigate(`/summary/${id}`)}
               >
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="btn bs"
-                onClick={() => alert('Recommendation saved as local draft.')}
-              >
-                Save as Draft
               </button>
               <button
                 type="submit"
@@ -272,10 +295,7 @@ export default function AddRecommendation() {
                 disabled={isSubmitting}
                 style={{ minWidth: '160px' }}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
-                </svg>
-                {isSubmitting ? 'Transmitting…' : 'Save & Send'}
+                {isSubmitting ? 'Publishing…' : 'Publish & Sync →'}
               </button>
             </div>
           </form>

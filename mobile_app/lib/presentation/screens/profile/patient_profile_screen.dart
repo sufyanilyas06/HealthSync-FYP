@@ -556,26 +556,55 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
 
                   // 3. Doctor Sharing Section (.mc)
                   CustomCard(
-                    title: 'Doctor Portal Access',
+                    title: 'Linked Doctors & 24h Access',
                     padding: const EdgeInsets.all(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Generate a secure 24-hour encrypted QR code to share your longitudinal lab history with your physician.',
+                          'Scan your doctor\'s desktop QR code to sync your health record for 24 hours, or disconnect linked doctors anytime.',
                           style: GoogleFonts.dmSans(fontSize: 12, color: AppColors.n600, height: 1.4),
                         ),
                         const SizedBox(height: 10),
-                        ActionButton(
-                          label: 'Share QR with Doctor',
-                          variant: ActionButtonVariant.secondary,
-                          icon: const Icon(Icons.qr_code_2_rounded, size: 16, color: AppColors.t700),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (context) => QrShareScreen(patientId: _userId)),
-                            );
-                          },
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ActionButton(
+                                label: 'Scan Doctor QR',
+                                icon: const Icon(Icons.qr_code_scanner_rounded, size: 16, color: Colors.white),
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => QrShareScreen(
+                                        patientId: _userId,
+                                        openScannerFirst: true,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ActionButton(
+                                label: 'Linked Doctors',
+                                variant: ActionButtonVariant.secondary,
+                                icon: const Icon(Icons.devices_other_rounded, size: 16, color: AppColors.t700),
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => QrShareScreen(
+                                        patientId: _userId,
+                                        openScannerFirst: false,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

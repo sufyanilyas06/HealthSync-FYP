@@ -253,7 +253,10 @@ def test_sim_otp_pin_persistent_login_and_dashboard():
     assert bad_pin_res.status_code == 401
 
     # 5. Live Dynamic Dashboard for newly created user (zero hardcoded static reports)
-    dash_res = client.get(f"/api/patients/{user_id}/dashboard")
+    dash_res = client.get(
+        f"/api/patients/{user_id}/dashboard",
+        headers={"Authorization": f"Bearer {pin_res.json()['jwt']}"}
+    )
     assert dash_res.status_code == 200
     dash = dash_res.json()
     assert dash["patient"]["full_name"] == "Zain Ul Abideen"

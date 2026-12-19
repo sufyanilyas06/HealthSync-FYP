@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -20,6 +21,7 @@ class OcrVerifyScreen extends StatefulWidget {
   final double overallConfidence;
   final String labName;
   final String reportType;
+  final String? imagePath;
 
   const OcrVerifyScreen({
     super.key,
@@ -29,6 +31,7 @@ class OcrVerifyScreen extends StatefulWidget {
     this.overallConfidence = 0.85,
     this.labName = 'Aga Khan Diagnostic Laboratories',
     this.reportType = 'Blood Test',
+    this.imagePath,
   });
 
   @override
@@ -228,35 +231,47 @@ class _OcrVerifyScreenState extends State<OcrVerifyScreen> {
               ),
               const SizedBox(height: 10),
 
-              // Report Image Preview with Confidence Badge
+              // Report Image Preview with Confidence Badge (Real Photo + Pinch to Zoom)
               Container(
-                height: 100,
+                height: 150,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: AppColors.n100,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: AppColors.n200),
                 ),
                 child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Center(
-                      child: Icon(
-                        Icons.description_outlined,
-                        size: 48,
-                        color: AppColors.n400.withOpacity(0.6),
+                    if (widget.imagePath != null && File(widget.imagePath!).existsSync())
+                      InteractiveViewer(
+                        minScale: 1.0,
+                        maxScale: 4.0,
+                        child: Image.file(
+                          File(widget.imagePath!),
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    else
+                      Center(
+                        child: Icon(
+                          Icons.description_outlined,
+                          size: 48,
+                          color: AppColors.n400.withValues(alpha: 0.6),
+                        ),
                       ),
-                    ),
                     Positioned(
                       top: 6,
                       left: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.92),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           'Original · Pinch to zoom',
-                          style: GoogleFonts.dmSans(fontSize: 10, color: AppColors.n500),
+                          style: GoogleFonts.dmSans(fontSize: 10, color: AppColors.n700, fontWeight: FontWeight.w500),
                         ),
                       ),
                     ),

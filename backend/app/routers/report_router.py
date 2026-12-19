@@ -16,6 +16,8 @@ from sqlalchemy import desc
 
 from database.connection import get_db
 from database.models import Patient, LabReport, BiomarkerRecord, MedicalReference, ClinicalRecommendation, Doctor
+from app.auth.rbac import get_current_user
+from app.routers.linking_router import get_active_doctor_patient_link
 from app.schemas.report_schemas import (
     ReportUploadResponse,
     ReportVerifyRequest,
@@ -45,18 +47,23 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 async def upload_lab_report(
     patient_id: UUID = Form(..., description="UUID of owning patient"),
     file: UploadFile = File(..., description="Report image file (PNG, JPG, JPEG)"),
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     Executes the report upload pipeline (SDS Section 3.1.2 & US-06):
-    1. Reads image binary and validates format.
-    2. Runs OpenCV blur & resolution gate (Laplacian variance check).
-       - If blurry, rejects with clear retake guidance (Quality Gate).
-    3. Saves image scan to storage and creates pending Lab_Report record.
-    4. Executes PaddleOCR + Tabular parser.
-    5. Returns candidate biomarkers to client for Human-in-the-Loop review.
-       STRICT RULE: Data is NOT committed to Biomarker_Record until verified (NFR-C-01).
+    1. Enforces patient JWT ownership.
+    2. Reads image binary and validates format.
+    3. Runs OpenCV blur & resolution gate (Laplacian variance check).
+    4. Saves image scan to storage and creates pending Lab_Report record.
+    5. Executes PaddleOCR + Tabular parser.
+    6. Returns candidate biomarkers to client for Human-in-the-Loop review (NFR-C-01).
     """
+    if current_user.get("role") == "patient" and current_user.get("user_id") != str(patient_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: You can only upload lab reports to your own health record."
+        )
     # 1. Verify patient exists
     patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
     if not patient:
@@ -143,6 +150,7 @@ async def upload_lab_report(
 async def verify_and_commit_report(
     id: UUID,
     request: ReportVerifyRequest,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
@@ -164,6 +172,11 @@ async def verify_and_commit_report(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Lab report with ID {id} not found."
         )
+    if current_user.get("role") == "patient" and str(report.patient_id) != current_user.get("user_id"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: You can only verify your own lab reports."
+        )
 
     try:
         # Clear any prior records for idempotency
@@ -183,7 +196,7 @@ async def verify_and_commit_report(
                 val = float(item.extracted_value)
                 if val < min_v:
                     flag = "low"
-                elif val > max_v * 1.4:
+                elif val > max_v * 1.8:
                     flag = "critical"
                 elif val > max_v:
                     flag = "high"
@@ -283,14 +296,21 @@ async def get_report_image(filename: str):
 )
 async def get_patient_dashboard_data(
     patient_id: UUID,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     Aggregates live database records for the Patient Mobile Dashboard, Trends, and Timeline screens.
-    Ensures zero hardcoded static data: newly registered users start clean and dynamically populate
-    as they upload and verify diagnostic reports.
+    Enforces strict JWT ownership (or active 24h doctor consent link).
     """
     from app.services.trend_service import generate_patient_delta_summary
+
+    role = current_user.get("role")
+    if role == "patient" and current_user.get("user_id") != str(patient_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Cannot access another patient's dashboard.")
+    elif role == "doctor":
+        if not get_active_doctor_patient_link(db, current_user["entity"].doctor_id, patient_id):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access expired or revoked by patient.")
 
     patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
     if not patient:
@@ -474,9 +494,16 @@ async def get_patient_dashboard_data(
 )
 async def get_patient_reports_history(
     patient_id: UUID,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Returns chronological list of verified lab reports and clinical recommendations."""
+    role = current_user.get("role")
+    if role == "patient" and current_user.get("user_id") != str(patient_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Cannot access another patient's reports.")
+    elif role == "doctor":
+        if not get_active_doctor_patient_link(db, current_user["entity"].doctor_id, patient_id):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access expired or revoked by patient.")
     patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
     if not patient:
         raise HTTPException(

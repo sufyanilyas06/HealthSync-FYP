@@ -91,7 +91,7 @@ def test_complete_e2e_patient_doctor_lifecycle():
     with open(sample_img_path, "rb") as img_file:
         files = {"file": (os.path.basename(sample_img_path), img_file, "image/png")}
         data = {"patient_id": patient_id}
-        upload_resp = client.post("/api/reports/upload", files=files, data=data)
+        upload_resp = client.post("/api/reports/upload", files=files, data=data, headers=auth_headers)
 
     assert upload_resp.status_code == 200, f"Report upload failed: {upload_resp.text}"
     upload_json = upload_resp.json()
@@ -151,7 +151,7 @@ def test_complete_e2e_patient_doctor_lifecycle():
         ]
     }
 
-    verify_resp = client.put(f"/api/reports/{report_id}/verify", json=verify_payload)
+    verify_resp = client.put(f"/api/reports/{report_id}/verify", json=verify_payload, headers=auth_headers)
     assert verify_resp.status_code == 200, f"Verification failed: {verify_resp.text}"
     verify_json = verify_resp.json()
     assert verify_json["verification_status"] == "verified"
@@ -202,10 +202,21 @@ def test_complete_e2e_patient_doctor_lifecycle():
     })
     assert doc_reg_resp.status_code in [201, 200], f"Doctor registration failed: {doc_reg_resp.text}"
     doctor_id = doc_reg_resp.json()["user_id"]
+    doc_headers = {"Authorization": f"Bearer {doc_reg_resp.json()['jwt']}"}
+
+    # Reverse QR Pairing: Doctor generates QR -> Patient scans & grants 24-hour consent
+    doc_qr_resp = client.post("/api/linking/doctor/qr", headers=doc_headers)
+    assert doc_qr_resp.status_code == 200, f"Doctor QR generation failed: {doc_qr_resp.text}"
+    confirm_resp = client.post(
+        "/api/linking/patient/confirm",
+        json={"qr_payload": doc_qr_resp.json()["qr_payload"]},
+        headers=auth_headers
+    )
+    assert confirm_resp.status_code == 201, f"Patient QR consent failed: {confirm_resp.text}"
 
     # Measure Clinical Summary SLA (NFR-P-03: < 5.0 seconds)
     t_start = time.perf_counter()
-    cs_resp = client.get(f"/api/doctor/patients/{patient_id}/summary")
+    cs_resp = client.get(f"/api/doctor/patients/{patient_id}/summary", headers=doc_headers)
     elapsed_time = time.perf_counter() - t_start
 
     assert cs_resp.status_code == 200, f"Clinical summary fetch failed: {cs_resp.text}"
@@ -227,14 +238,14 @@ def test_complete_e2e_patient_doctor_lifecycle():
         "patient_fcm_token": "simulated_fcm_device_token_xyz"
     }
 
-    rec_resp = client.post("/api/recommendations", json=rec_payload)
+    rec_resp = client.post("/api/recommendations", json=rec_payload, headers=doc_headers)
     assert rec_resp.status_code in [200, 201], f"Recommendation authoring failed: {rec_resp.text}"
     rec_json = rec_resp.json()
     assert rec_json["notification_dispatched"] is True, "FCM push notification alert was not triggered"
     assert rec_json["clinical_notes"] == rec_payload["clinical_notes"]
 
     # Verify recommendation is listed in patient consultation timeline
-    history_resp = client.get(f"/api/recommendations/{patient_id}")
+    history_resp = client.get(f"/api/recommendations/{patient_id}", headers=auth_headers)
     assert history_resp.status_code == 200
     assert len(history_resp.json()) >= 1
     print(f"[OK] STEP 7: Clinical recommendation published and FCM alert dispatched (Recommendation ID: {rec_json['recommendation_id']})")

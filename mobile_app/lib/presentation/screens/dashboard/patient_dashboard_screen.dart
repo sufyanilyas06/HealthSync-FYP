@@ -734,8 +734,8 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: _buildQuickActionButton(
-                              label: 'Share',
-                              icon: Icons.qr_code_rounded,
+                              label: 'Link Dr.',
+                              icon: Icons.qr_code_scanner_rounded,
                               isPrimary: false,
                               onTap: () => _navigateAndRefresh(QrShareScreen(patientId: _userId)),
                             ),

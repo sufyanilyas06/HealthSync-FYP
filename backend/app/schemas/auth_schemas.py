@@ -56,10 +56,11 @@ class UserRegisterRequest(BaseModel):
 
 
 class UserLoginRequest(BaseModel):
-    """Login request payload via Firebase ID Token or email/password fallback."""
+    """Login request payload via Firebase ID Token or email/PMDC + password."""
     firebase_token: Optional[str] = Field(None, description="Firebase identity token")
     id_token: Optional[str] = Field(None, description="Legacy alias for firebase_token")
-    email: Optional[EmailStr] = Field(None, description="Email address for direct credential login")
+    email: Optional[str] = Field(None, description="Email address or PMDC number for credential login")
+    identifier: Optional[str] = Field(None, description="Alias for email or PMDC license number")
     phone_number: Optional[str] = Field(None, description="Phone number for mobile login")
     password: Optional[str] = Field(None, description="Password for direct credential login")
     role: Optional[Literal["patient", "doctor"]] = Field("patient", description="Target role context")
@@ -68,6 +69,8 @@ class UserLoginRequest(BaseModel):
     def validate_login_source(self):
         if self.id_token and not self.firebase_token:
             self.firebase_token = self.id_token
+        if self.identifier and not self.email:
+            self.email = self.identifier
         if not self.firebase_token and not self.email and not self.phone_number:
             raise ValueError("Either 'firebase_token', 'email', or 'phone_number' must be supplied.")
         return self

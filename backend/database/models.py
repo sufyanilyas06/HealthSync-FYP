@@ -175,6 +175,18 @@ class Doctor(Base):
         nullable=False,
         doc="Physician name"
     )
+    email_address = Column(
+        String(255),
+        unique=True,
+        nullable=True,
+        index=True,
+        doc="Doctor login email address"
+    )
+    password_hash = Column(
+        String(255),
+        nullable=True,
+        doc="Hashed password for Doctor Portal authentication"
+    )
     pmdc_number = Column(
         String(30),
         unique=True,
@@ -212,6 +224,7 @@ class Doctor(Base):
             "doctor_id": str(self.doctor_id),
             "firebase_uid": self.firebase_uid,
             "full_name": self.full_name,
+            "email_address": self.email_address,
             "pmdc_number": self.pmdc_number,
             "specialization": self.specialization,
             "clinic_name": self.clinic_name,
@@ -459,6 +472,18 @@ class ClinicalRecommendation(Base):
         nullable=False,
         doc="Structured or free-text follow-up instructions"
     )
+    urgency_level = Column(
+        String(20),
+        default="Medium",
+        nullable=True,
+        doc="Priority level: Low, Medium, High"
+    )
+    rec_type = Column(
+        String(40),
+        default="Follow-up Test",
+        nullable=True,
+        doc="Recommendation category"
+    )
     follow_up_date = Column(
         Date,
         nullable=True,
@@ -484,6 +509,8 @@ class ClinicalRecommendation(Base):
             "doctor_name": self.doctor.full_name if self.doctor else None,
             "specialization": self.doctor.specialization if self.doctor else None,
             "clinical_notes": self.clinical_notes,
+            "urgency_level": self.urgency_level or "Medium",
+            "rec_type": self.rec_type or "Follow-up Test",
             "follow_up_date": self.follow_up_date.isoformat() if self.follow_up_date else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
@@ -524,4 +551,110 @@ class OtpVerification(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False
+    )
+
+
+class DoctorPairingCode(Base):
+    """
+    Short-lived (5-minute) rotating pairing token & 6-digit code displayed on the
+    Doctor Desktop Portal as a QR code for the Patient Mobile App to scan.
+    """
+    __tablename__ = "doctor_pairing_codes"
+
+    pairing_id = Column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4
+    )
+    doctor_id = Column(
+        Uuid(as_uuid=True),
+        ForeignKey("doctors.doctor_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+    qr_token = Column(
+        String(128),
+        unique=True,
+        nullable=False,
+        index=True,
+        doc="Opaque cryptographic token encoded in Doctor's QR code"
+    )
+    pairing_code = Column(
+        String(12),
+        unique=True,
+        nullable=False,
+        index=True,
+        doc="Human-readable 6-digit fallback pairing code"
+    )
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        doc="5-minute expiry timestamp for anti-replay security"
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    doctor = relationship("Doctor")
+
+
+class DoctorPatientLink(Base):
+    """
+    WhatsApp-style 24-Hour Patient-Consented Access Session.
+    Created when a Patient scans a Doctor's QR code and confirms consent.
+    Automatically expires after 24 hours OR immediately when revoked by the Patient.
+    """
+    __tablename__ = "doctor_patient_links"
+
+    link_id = Column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4
+    )
+    doctor_id = Column(
+        Uuid(as_uuid=True),
+        ForeignKey("doctors.doctor_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+    patient_id = Column(
+        Uuid(as_uuid=True),
+        ForeignKey("patients.patient_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+    granted_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+        doc="24 hours from consent grant; access automatically terminates after this time"
+    )
+    revoked_at = Column(
+        DateTime(timezone=True),
+        nullable=True,
+        doc="Timestamp when patient manually disconnected this doctor"
+    )
+    status = Column(
+        String(15),
+        default="active",
+        nullable=False,
+        index=True,
+        doc="active | revoked | expired"
+    )
+
+    doctor = relationship("Doctor")
+    patient = relationship("Patient")
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active', 'revoked', 'expired')",
+            name="chk_link_status"
+        ),
     )

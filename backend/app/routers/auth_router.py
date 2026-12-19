@@ -19,7 +19,9 @@ from app.auth.security import (
     decode_token,
     verify_firebase_id_token,
     hash_pin,
-    verify_pin
+    verify_pin,
+    hash_password_pbkdf2,
+    verify_password_pbkdf2
 )
 from app.auth.rbac import get_current_user
 from app.schemas.auth_schemas import (
@@ -102,6 +104,8 @@ async def register_user(
         # Generate clean synthetic UID for direct registration
         firebase_uid = f"hs_{request.role}_{request.email.split('@')[0]}"
 
+    profile_dict = None
+
     # 2. Patient Registration Branch
     if request.role == "patient":
         # Check duplicate email
@@ -132,15 +136,27 @@ async def register_user(
         user_id = str(new_patient.patient_id)
         role = "patient"
         name = new_patient.full_name
+        profile_dict = new_patient.to_dict()
 
     # 3. Doctor Registration Branch
     elif request.role == "doctor":
+        doc_email = str(request.email).lower().strip()
+        pmdc_clean = request.pmdc_number.strip()
+
         # Check duplicate PMDC number
-        existing_pmdc = db.query(Doctor).filter(Doctor.pmdc_number == request.pmdc_number).first()
+        existing_pmdc = db.query(Doctor).filter(Doctor.pmdc_number == pmdc_clean).first()
         if existing_pmdc:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"PMDC number '{request.pmdc_number}' is already registered with another physician."
+                detail=f"PMDC number '{pmdc_clean}' is already registered with another physician."
+            )
+
+        # Check duplicate Doctor email
+        existing_doc_email = db.query(Doctor).filter(Doctor.email_address == doc_email).first()
+        if existing_doc_email:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A physician with this email address is already registered."
             )
 
         # Check duplicate firebase_uid
@@ -148,12 +164,16 @@ async def register_user(
         if existing_uid:
             firebase_uid = f"{firebase_uid}_{datetime.now().strftime('%M%S')}"
 
+        pwd_hash = hash_password_pbkdf2(request.password) if request.password else None
+
         new_doctor = Doctor(
             firebase_uid=firebase_uid,
-            full_name=request.full_name,
-            pmdc_number=request.pmdc_number,
-            specialization=request.specialization,
-            clinic_name=request.clinic_name
+            full_name=request.full_name.strip(),
+            email_address=doc_email,
+            password_hash=pwd_hash,
+            pmdc_number=pmdc_clean,
+            specialization=request.specialization.strip(),
+            clinic_name=request.clinic_name.strip() if request.clinic_name else None
         )
         db.add(new_doctor)
         db.commit()
@@ -162,6 +182,7 @@ async def register_user(
         user_id = str(new_doctor.doctor_id)
         role = "doctor"
         name = new_doctor.full_name
+        profile_dict = new_doctor.to_dict()
 
     else:
         raise HTTPException(
@@ -180,7 +201,8 @@ async def register_user(
         full_name=name,
         jwt=access_token,
         refresh_token=refresh_token,
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        profile=profile_dict
     )
 
 
@@ -245,33 +267,42 @@ async def login_user(
                 detail="Account not found. Please register first."
             )
 
-    # Case B: Direct Email Lookup (development / testing flow)
+    # Case B: Direct Email / PMDC Credential Lookup
     elif request.email:
-        email_str = str(request.email)
+        identifier = str(request.email).strip()
+        profile_dict = None
         if role == "doctor":
-            # Search by name/email approximation
-            doctor = db.query(Doctor).filter(Doctor.pmdc_number == email_str).first()
+            doctor = db.query(Doctor).filter(
+                (Doctor.email_address == identifier.lower()) | (Doctor.pmdc_number == identifier)
+            ).first()
             if not doctor:
-                doctor = db.query(Doctor).first()
-            if doctor:
-                user_id = str(doctor.doctor_id)
-                full_name = doctor.full_name
-            else:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Physician not found with specified identifier"
+                    detail="No physician account found for that email or PMDC license ID. Please register first."
                 )
+            if doctor.password_hash:
+                if not request.password or not verify_password_pbkdf2(request.password, doctor.password_hash):
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid password. Please verify your credentials."
+                    )
+            user_id = str(doctor.doctor_id)
+            full_name = doctor.full_name
+            profile_dict = doctor.to_dict()
         else:
-            patient = db.query(Patient).filter(Patient.email_address == email_str).first()
+            patient = db.query(Patient).filter(Patient.email_address == identifier).first()
             if patient:
                 user_id = str(patient.patient_id)
                 full_name = patient.full_name
                 role = "patient"
+                profile_dict = patient.to_dict()
             else:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Patient not found with specified email address"
                 )
+    else:
+        profile_dict = None
 
     # Mint Tokens
     token_claims = {"sub": user_id, "role": role, "name": full_name}
@@ -284,7 +315,8 @@ async def login_user(
         full_name=full_name,
         jwt=access_token,
         refresh_token=refresh_token,
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        profile=profile_dict
     )
 
 
@@ -724,9 +756,15 @@ async def login_with_pin(
 async def update_patient_profile(
     patient_id: UUID,
     request: UpdateProfileRequest,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Updates patient demographic and medical history attributes."""
+    """Updates patient demographic and medical history attributes (owner only)."""
+    if current_user.get("user_id") != str(patient_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: You can only update your own profile."
+        )
     patient = db.query(Patient).filter(Patient.patient_id == patient_id).first()
     if not patient:
         raise HTTPException(

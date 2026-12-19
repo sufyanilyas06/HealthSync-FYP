@@ -12,6 +12,8 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 # Format for Supabase/PostgreSQL: postgresql://postgres:[password]@db.[ref].supabase.co:5432/postgres
 _default_sqlite_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "healthsync.db")).replace("\\", "/")
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{_default_sqlite_path}")
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
 # SQLite needs connect_args={"check_same_thread": False}
 if DATABASE_URL.startswith("sqlite"):
@@ -46,7 +48,7 @@ def init_db():
     from .models import Base
     Base.metadata.create_all(bind=engine)
 
-    # Safe non-destructive schema migration for existing SQLite databases
+    # Safe non-destructive schema migration for existing databases
     migration_statements = [
         "ALTER TABLE patients ADD COLUMN pin_hash VARCHAR(255)",
         "ALTER TABLE patients ADD COLUMN blood_group VARCHAR(10) DEFAULT 'O+'",
@@ -55,11 +57,30 @@ def init_db():
         "ALTER TABLE patients ADD COLUMN allergies TEXT DEFAULT 'No known allergies'",
         "ALTER TABLE lab_reports ADD COLUMN lab_name VARCHAR(120) DEFAULT 'Diagnostic Laboratory'",
         "ALTER TABLE lab_reports ADD COLUMN report_type VARCHAR(80) DEFAULT 'Blood Test'",
+        "ALTER TABLE doctors ADD COLUMN email_address VARCHAR(255)",
+        "ALTER TABLE doctors ADD COLUMN password_hash VARCHAR(255)",
+        "ALTER TABLE clinical_recommendations ADD COLUMN urgency_level VARCHAR(20) DEFAULT 'Medium'",
+        "ALTER TABLE clinical_recommendations ADD COLUMN rec_type VARCHAR(40) DEFAULT 'Follow-up Test'",
     ]
-    with engine.connect() as conn:
-        for stmt in migration_statements:
-            try:
+    for stmt in migration_statements:
+        try:
+            with engine.connect() as conn:
                 conn.execute(text(stmt))
                 conn.commit()
-            except Exception:
-                pass
+        except Exception:
+            pass
+
+    # Auto-seed MedicalReference ranges on fresh databases (e.g. new Supabase PostgreSQL)
+    try:
+        from .models import MedicalReference
+        db = SessionLocal()
+        try:
+            if db.query(MedicalReference).count() == 0:
+                from .seed_references import PAKISTAN_LAB_MEDICAL_REFERENCES
+                for item in PAKISTAN_LAB_MEDICAL_REFERENCES:
+                    db.add(MedicalReference(**item))
+                db.commit()
+        finally:
+            db.close()
+    except Exception:
+        pass

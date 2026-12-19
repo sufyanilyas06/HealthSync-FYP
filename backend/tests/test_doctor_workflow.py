@@ -19,11 +19,33 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.main import app
+from app.auth.security import create_access_token
 from database.connection import SessionLocal
-from database.models import Patient, Doctor, LabReport, BiomarkerRecord, ClinicalRecommendation
+from database.models import Patient, Doctor, LabReport, BiomarkerRecord, ClinicalRecommendation, DoctorPatientLink
 from app.services.notification_service import send_recommendation_alert
 
 client = TestClient(app)
+
+
+def _auth_header(user_id: str, role: str) -> dict:
+    token = create_access_token({"sub": user_id, "role": role, "name": "Test User"})
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _link_doctor_and_patient(doctor_id: str, patient_id: str):
+    db = SessionLocal()
+    try:
+        link = DoctorPatientLink(
+            doctor_id=uuid.UUID(doctor_id),
+            patient_id=uuid.UUID(patient_id),
+            granted_at=datetime.now(timezone.utc),
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+            status="active"
+        )
+        db.add(link)
+        db.commit()
+    finally:
+        db.close()
 
 
 def create_test_doctor(name="Dr. Tariq Mahmood", specialty="Endocrinology") -> str:
@@ -114,10 +136,15 @@ def test_clinical_summary_generation_and_sla():
     NFR-P-03: System must generate and deliver 1-page clinical summary within 5 seconds.
     US-13: Doctor accesses linked patient overview with abnormal flags & AI narrative.
     """
+    doctor_id = create_test_doctor("Dr. Summary", "Endocrinology")
     patient_id_str = create_patient_with_reports("Summary Patient", count=3)
+    _link_doctor_and_patient(doctor_id, patient_id_str)
 
     start = time.perf_counter()
-    response = client.get(f"/api/doctor/patients/{patient_id_str}/summary")
+    response = client.get(
+        f"/api/doctor/patients/{patient_id_str}/summary",
+        headers=_auth_header(doctor_id, "doctor")
+    )
     wall_duration = time.perf_counter() - start
 
     assert response.status_code == 200
@@ -148,6 +175,7 @@ def test_doctor_recommendation_creation_and_push_notification():
     """
     doctor_id = create_test_doctor("Dr. Asim Raza", "Cardiology")
     patient_id = create_patient_with_reports("Follow-up Patient", count=1)
+    _link_doctor_and_patient(doctor_id, patient_id)
 
     follow_up = (date.today() + timedelta(days=14)).isoformat()
     payload = {
@@ -160,7 +188,7 @@ def test_doctor_recommendation_creation_and_push_notification():
     }
 
     # 1. Create Recommendation
-    res = client.post("/api/recommendations", json=payload)
+    res = client.post("/api/recommendations", json=payload, headers=_auth_header(doctor_id, "doctor"))
     assert res.status_code == 201
     rec_data = res.json()
 
@@ -172,7 +200,7 @@ def test_doctor_recommendation_creation_and_push_notification():
     assert rec_data["notification_dispatched"] is True
 
     # 2. Retrieve Patient's Recommendations History
-    history_res = client.get(f"/api/recommendations/{patient_id}")
+    history_res = client.get(f"/api/recommendations/{patient_id}", headers=_auth_header(patient_id, "patient"))
     assert history_res.status_code == 200
     history = history_res.json()
 
@@ -209,16 +237,21 @@ def test_account_privacy_erasure_cascading_cleanup():
     """
     doctor_id = create_test_doctor("Dr. Erasure", "General")
     patient_id = create_patient_with_reports("Erasure Target", count=2)
+    _link_doctor_and_patient(doctor_id, patient_id)
 
     # Add a recommendation
-    client.post("/api/recommendations", json={
-        "patient_id": patient_id,
-        "doctor_id": doctor_id,
-        "clinical_notes": "Follow-up notes before deletion."
-    })
+    client.post(
+        "/api/recommendations",
+        json={
+            "patient_id": patient_id,
+            "doctor_id": doctor_id,
+            "clinical_notes": "Follow-up notes before deletion."
+        },
+        headers=_auth_header(doctor_id, "doctor")
+    )
 
-    # Execute DELETE /api/account/{id}
-    del_res = client.delete(f"/api/account/{patient_id}")
+    # Execute DELETE /api/account/{id} with patient's own JWT
+    del_res = client.delete(f"/api/account/{patient_id}", headers=_auth_header(patient_id, "patient"))
     assert del_res.status_code == 200
     del_data = del_res.json()
     assert del_data["success"] is True
@@ -235,5 +268,8 @@ def test_account_privacy_erasure_cascading_cleanup():
         db.close()
 
     # Subsequent access returns 404
-    summary_res = client.get(f"/api/doctor/patients/{patient_id}/summary")
+    summary_res = client.get(
+        f"/api/doctor/patients/{patient_id}/summary",
+        headers=_auth_header(doctor_id, "doctor")
+    )
     assert summary_res.status_code == 404

@@ -262,6 +262,7 @@ class _CameraScanScreenState extends State<CameraScanScreen>
               overallConfidence: biomarkers.isNotEmpty ? 0.92 : 0.85,
               labName: 'Diagnostic Laboratory Scan',
               reportType: 'Blood Sugar & Lipid Panel',
+              imagePath: imageFile.path,
             ),
           ),
         );

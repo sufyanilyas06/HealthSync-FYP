@@ -118,6 +118,7 @@ class UploadSourceScreen extends StatelessWidget {
                 overallConfidence: biomarkers.isNotEmpty ? 0.92 : 0.85,
                 labName: 'Uploaded Diagnostic Report',
                 reportType: 'Lab Panel',
+                imagePath: pickedFile.path,
               ),
             ),
           );
@@ -156,6 +157,7 @@ class UploadSourceScreen extends StatelessWidget {
               overallConfidence: 0.88,
               labName: 'Diagnostic Scan (Local Review)',
               reportType: 'Blood Test',
+              imagePath: pickedFile.path,
             ),
           ),
         );

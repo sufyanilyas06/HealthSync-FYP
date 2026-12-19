@@ -4,23 +4,82 @@ import { DoctorApi } from '../api/client';
 
 export default function DoctorLogin() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('doctor@hospital.pk');
-  const [password, setPassword] = useState('DoctorSecret123!');
+  const [mode, setMode] = useState('login'); // 'login' | 'register'
+
+  // Login state
+  const [emailOrPmdc, setEmailOrPmdc] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+
+  // Register state
+  const [fullName, setFullName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [pmdcNumber, setPmdcNumber] = useState('');
+  const [specialization, setSpecialization] = useState('Endocrinology');
+  const [clinicName, setClinicName] = useState('');
+
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const handleSubmit = async (e) => {
+  const specialties = [
+    'Endocrinology',
+    'Cardiology',
+    'Nephrology',
+    'Internal Medicine',
+    'Hematology',
+    'Gastroenterology',
+    'Pulmonology',
+    'General Physician',
+  ];
+
+  const handleLogin = async (e) => {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage('');
 
     try {
-      await DoctorApi.login(email, password);
-      navigate('/dashboard');
+      await DoctorApi.login(emailOrPmdc, password);
+      navigate('/dashboard', { replace: true });
     } catch (err) {
-      setErrorMessage(err.response?.data?.detail || 'Authentication failed. Please verify credentials.');
+      const detail = err.response?.data?.detail;
+      setErrorMessage(
+        typeof detail === 'string'
+          ? detail
+          : 'Unable to sign in. Verify your email/PMDC ID and password, or register a new physician account.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    if (regPassword.length < 6) {
+      setErrorMessage('Password must be at least 6 characters long.');
+      return;
+    }
+
+    setIsLoading(true);
+    setErrorMessage('');
+
+    try {
+      await DoctorApi.register({
+        full_name: fullName,
+        email: regEmail,
+        password: regPassword,
+        pmdc_number: pmdcNumber,
+        specialization,
+        clinic_name: clinicName,
+      });
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setErrorMessage(
+        typeof detail === 'string'
+          ? detail
+          : 'Registration failed. Ensure your PMDC number and email are unique.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -43,8 +102,8 @@ export default function DoctorLogin() {
         <div style={{ fontSize: '26px', fontWeight: '700', color: '#fff', marginBottom: '6px' }}>
           HealthSync
         </div>
-        <div style={{ fontSize: '14px', color: 'rgba(255,255,255,.5)', marginBottom: '48px' }}>
-          Doctor Portal · Secure Access
+        <div style={{ fontSize: '14px', color: 'rgba(255,255,255,.55)', marginBottom: '44px' }}>
+          Doctor Portal · Secure Consent-Driven Access
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -62,14 +121,14 @@ export default function DoctorLogin() {
                 fontSize: '16px',
               }}
             >
-              ⚡
+              📱
             </div>
             <div>
-              <div style={{ fontSize: '14px', fontWeight: '600', color: 'rgba(255,255,255,.9)', marginBottom: '2px' }}>
-                30-second patient summary
+              <div style={{ fontSize: '14px', fontWeight: '600', color: 'rgba(255,255,255,.92)', marginBottom: '2px' }}>
+                Instant QR Patient Linking
               </div>
-              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,.45)', lineHeight: 1.5 }}>
-                Complete diagnostic history at a glance, not a 15-minute paper chase
+              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,.5)', lineHeight: 1.5 }}>
+                Display your clinic QR code on screen. Patients scan it from their phone to sync records for 24 hours.
               </div>
             </div>
           </div>
@@ -91,11 +150,11 @@ export default function DoctorLogin() {
               📊
             </div>
             <div>
-              <div style={{ fontSize: '14px', fontWeight: '600', color: 'rgba(255,255,255,.9)', marginBottom: '2px' }}>
-                Longitudinal biomarker trends
+              <div style={{ fontSize: '14px', fontWeight: '600', color: 'rgba(255,255,255,.92)', marginBottom: '2px' }}>
+                1-Page Longitudinal Summary
               </div>
-              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,.45)', lineHeight: 1.5 }}>
-                Spot trajectories and patterns across months of verified clinical data
+              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,.5)', lineHeight: 1.5 }}>
+                Review verified biomarkers, abnormal risk flags, and longitudinal trends in under 5 seconds.
               </div>
             </div>
           </div>
@@ -117,18 +176,18 @@ export default function DoctorLogin() {
               🔒
             </div>
             <div>
-              <div style={{ fontSize: '14px', fontWeight: '600', color: 'rgba(255,255,255,.9)', marginBottom: '2px' }}>
-                PMDC-verified identity
+              <div style={{ fontSize: '14px', fontWeight: '600', color: 'rgba(255,255,255,.92)', marginBottom: '2px' }}>
+                Patient-Controlled 24h Privacy
               </div>
-              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,.45)', lineHeight: 1.5 }}>
-                End-to-end encrypted, audit-logged access compliant with Pakistani standards
+              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,.5)', lineHeight: 1.5 }}>
+                Patient access auto-expires after 24 hours and can be revoked anytime from the patient app.
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Right Login Form */}
+      {/* Right Auth Form */}
       <div
         style={{
           flex: 1,
@@ -136,15 +195,72 @@ export default function DoctorLogin() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '48px',
+          padding: '36px 48px',
+          overflowY: 'auto',
         }}
       >
-        <div style={{ width: '100%', maxWidth: '380px' }}>
-          <div style={{ fontSize: '22px', fontWeight: '700', color: 'var(--n900)', marginBottom: '6px' }}>
-            Welcome back, Doctor
+        <div style={{ width: '100%', maxWidth: '420px' }}>
+          {/* Mode Switch Tabs */}
+          <div
+            style={{
+              display: 'flex',
+              background: 'var(--n100)',
+              borderRadius: '10px',
+              padding: '4px',
+              marginBottom: '24px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setErrorMessage('');
+              }}
+              style={{
+                flex: 1,
+                padding: '9px 12px',
+                borderRadius: '8px',
+                border: 'none',
+                cursor: 'pointer',
+                fontWeight: '600',
+                fontSize: '13px',
+                background: mode === 'login' ? '#fff' : 'transparent',
+                color: mode === 'login' ? 'var(--t800)' : 'var(--n600)',
+                boxShadow: mode === 'login' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                setErrorMessage('');
+              }}
+              style={{
+                flex: 1,
+                padding: '9px 12px',
+                borderRadius: '8px',
+                border: 'none',
+                cursor: 'pointer',
+                fontWeight: '600',
+                fontSize: '13px',
+                background: mode === 'register' ? '#fff' : 'transparent',
+                color: mode === 'register' ? 'var(--t800)' : 'var(--n600)',
+                boxShadow: mode === 'register' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+              }}
+            >
+              Register with PMDC
+            </button>
           </div>
-          <div style={{ fontSize: '13.5px', color: 'var(--n500)', marginBottom: '28px' }}>
-            Sign in to your HealthSync clinical portal
+
+          <div style={{ fontSize: '22px', fontWeight: '700', color: 'var(--n900)', marginBottom: '4px' }}>
+            {mode === 'login' ? 'Welcome back, Doctor' : 'Create Physician Account'}
+          </div>
+          <div style={{ fontSize: '13px', color: 'var(--n500)', marginBottom: '22px' }}>
+            {mode === 'login'
+              ? 'Sign in with your registered email or PMDC license number'
+              : 'Verify your PMDC credentials to generate patient linking QR codes'}
           </div>
 
           {errorMessage && (
@@ -163,86 +279,150 @@ export default function DoctorLogin() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label className="form-label">Email or PMDC License ID</label>
-              <input
-                type="text"
-                className="fi"
-                required
-                placeholder="doctor@hospital.pk or PMDC-12345"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={{ height: '46px', fontSize: '14px' }}
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Password</label>
-              <div style={{ position: 'relative' }}>
+          {mode === 'login' ? (
+            <form onSubmit={handleLogin}>
+              <div className="form-group">
+                <label className="form-label">Email or PMDC License ID</label>
                 <input
-                  type={showPassword ? 'text' : 'password'}
+                  type="text"
                   className="fi"
                   required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  style={{ height: '46px', fontSize: '14px', paddingRight: '44px' }}
+                  placeholder="dr.ahmed@hospital.pk or PMDC-74921-S"
+                  value={emailOrPmdc}
+                  onChange={(e) => setEmailOrPmdc(e.target.value)}
+                  style={{ height: '44px', fontSize: '14px' }}
                 />
-                <div
-                  onClick={() => setShowPassword(!showPassword)}
-                  style={{
-                    position: 'absolute',
-                    right: '12px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    cursor: 'pointer',
-                    color: 'var(--n500)',
-                  }}
-                  title={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Password</label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="fi"
+                    required
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    style={{ height: '44px', fontSize: '14px', paddingRight: '44px' }}
+                  />
+                  <div
+                    onClick={() => setShowPassword(!showPassword)}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      cursor: 'pointer',
+                      color: 'var(--n500)',
+                    }}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: 'var(--n700)', cursor: 'pointer' }}>
+              <button type="submit" className="btn bp btn-lg" disabled={isLoading} style={{ width: '100%', marginTop: '6px' }}>
+                {isLoading ? 'Verifying Credentials…' : 'Sign In to Portal →'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleRegister}>
+              <div className="form-group">
+                <label className="form-label">Full Name *</label>
                 <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  style={{ accentColor: 'var(--t600)' }}
+                  type="text"
+                  className="fi"
+                  required
+                  placeholder="e.g. Dr. Ahmed Raza"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                 />
-                Remember me
-              </label>
-              <a href="#forgot" onClick={(e) => { e.preventDefault(); alert('Reset link sent to registered email.'); }} style={{ fontSize: '13px', color: 'var(--t600)', textDecoration: 'none' }}>
-                Forgot password?
-              </a>
-            </div>
+              </div>
 
-            <button type="submit" className="btn bp btn-lg" disabled={isLoading} style={{ width: '100%', marginBottom: '14px' }}>
-              {isLoading ? 'Verifying Credentials…' : 'Sign In →'}
-            </button>
-          </form>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div className="form-group">
+                  <label className="form-label">Email Address *</label>
+                  <input
+                    type="email"
+                    className="fi"
+                    required
+                    placeholder="doctor@hospital.pk"
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">PMDC Number *</label>
+                  <input
+                    type="text"
+                    className="fi"
+                    required
+                    placeholder="PMDC-74921-S"
+                    value={pmdcNumber}
+                    onChange={(e) => setPmdcNumber(e.target.value)}
+                  />
+                </div>
+              </div>
 
-          <div style={{ textAlign: 'center', fontSize: '13px', color: 'var(--n500)' }}>
-            New physician?{' '}
-            <a href="#register" onClick={(e) => { e.preventDefault(); alert('Please provide your PMDC license number to register.'); }} style={{ color: 'var(--t600)', fontWeight: '500', textDecoration: 'none' }}>
-              Register with PMDC
-            </a>
-          </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div className="form-group">
+                  <label className="form-label">Specialization *</label>
+                  <select
+                    className="fi"
+                    value={specialization}
+                    onChange={(e) => setSpecialization(e.target.value)}
+                  >
+                    {specialties.map((sp) => (
+                      <option key={sp} value={sp}>
+                        {sp}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Clinic / Hospital</label>
+                  <input
+                    type="text"
+                    className="fi"
+                    placeholder="e.g. Aga Khan Hospital"
+                    value={clinicName}
+                    onChange={(e) => setClinicName(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Password * (min 6 chars)</label>
+                <input
+                  type="password"
+                  className="fi"
+                  required
+                  minLength={6}
+                  placeholder="Create a secure password"
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                />
+              </div>
+
+              <button type="submit" className="btn bp btn-lg" disabled={isLoading} style={{ width: '100%', marginTop: '6px' }}>
+                {isLoading ? 'Creating Physician Account…' : 'Register & Enter Portal →'}
+              </button>
+            </form>
+          )}
 
           <div className="divider" />
 
           <div style={{ background: 'var(--n50)', border: '1px solid var(--n200)', borderRadius: 'var(--rlg)', padding: '12px 14px' }}>
             <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--n500)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: '4px' }}>
-              2-Factor Authentication
+              RBAC & Consent Enforcement
             </div>
             <div style={{ fontSize: '12px', color: 'var(--n600)', lineHeight: '1.5' }}>
-              256-bit encrypted · After sign-in, session authorization is validated via SMS or authenticator key.
+              Physicians can only access records of patients who scan their live QR code. Sessions auto-expire after 24 hours.
             </div>
           </div>
         </div>

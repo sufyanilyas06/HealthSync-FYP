@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from database.connection import get_db
 from database.models import Patient, Doctor, LabReport, ClinicalRecommendation
+from app.auth.rbac import get_current_user
 
 logger = logging.getLogger("healthsync.account")
 
@@ -27,17 +28,18 @@ router = APIRouter(tags=["Account Management & Privacy"])
 )
 def delete_user_account(
     id: uuid.UUID,
+    current_user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     Permanently erases user identity and all associated PHI (Personal Health Information).
-    Guarantees cascading cleanup of:
-    - Uploaded report image files on physical disk/storage
-    - Lab_Report entries
-    - Biomarker_Record verified observations
-    - Clinical_Recommendation advice
-    - Patient or Doctor account entity
+    Enforces strict account ownership via JWT before purging any data.
     """
+    if current_user.get("user_id") != str(id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: You can only delete your own account."
+        )
     # 1. Check if ID belongs to a Patient
     patient = db.query(Patient).filter(Patient.patient_id == id).first()
     if patient:
