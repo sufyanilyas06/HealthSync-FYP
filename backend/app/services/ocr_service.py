@@ -239,11 +239,37 @@ def parse_tabular_ocr_boxes(ocr_results: List[Any]) -> List[BiomarkerExtractedIt
     return extracted_items
 
 
+def _run_tesseract_ocr(enhanced_img: np.ndarray) -> List[Any]:
+    """
+    Lightweight real OCR engine using Tesseract (uses ~25 MB RAM vs ~1.5 GB for PaddleOCR).
+    Converts pytesseract word-level bounding boxes into PaddleOCR-compatible polygon tuples
+    so the exact same tabular row-grouping parser extracts biomarkers accurately on free cloud tiers.
+    """
+    try:
+        import pytesseract
+        from pytesseract import Output
+        data = pytesseract.image_to_data(enhanced_img, output_type=Output.DICT, config="--psm 6")
+        n = len(data.get("text", []))
+        ocr_boxes = []
+        for i in range(n):
+            txt = (data["text"][i] or "").strip()
+            conf_raw = float(data["conf"][i]) if str(data["conf"][i]).lstrip("-").isdigit() else -1.0
+            if not txt or conf_raw < 25:
+                continue
+            x, y, w, h = data["left"][i], data["top"][i], data["width"][i], data["height"][i]
+            poly = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+            ocr_boxes.append([poly, (txt, min(1.0, max(0.5, conf_raw / 100.0)))])
+        return ocr_boxes
+    except Exception as e:
+        logger.warning(f"Tesseract OCR unavailable or failed: {e}")
+        return []
+
+
 def extract_biomarkers_from_image(image_input: Union[str, np.ndarray]) -> Tuple[List[BiomarkerExtractedItem], float]:
     """
     Main entry point for OCR extraction:
     1. Preprocesses image (grayscale, contrast, deskew)
-    2. Runs PaddleOCR (or synthetic template parser if native engine not initialized)
+    2. Runs PaddleOCR if installed, else lightweight Tesseract OCR (cloud free-tier friendly)
     3. Groups bounding boxes into tabular rows
     4. Returns candidate biomarkers and overall confidence
     """
@@ -251,25 +277,31 @@ def extract_biomarkers_from_image(image_input: Union[str, np.ndarray]) -> Tuple[
     if isinstance(image_input, np.ndarray):
         enhanced_img = preprocess_for_ocr(image_input)
     else:
-        # Load via cv2
         import cv2
         img = cv2.imread(image_input)
         enhanced_img = preprocess_for_ocr(img)
 
     engine = get_ocr_engine()
-    
     if engine and engine is not False:
         try:
             raw_ocr = engine.ocr(enhanced_img, cls=True)
             if raw_ocr and len(raw_ocr) > 0 and raw_ocr[0] is not None:
                 candidates = parse_tabular_ocr_boxes(raw_ocr[0])
-                avg_conf = sum(c.confidence_score for c in candidates) / len(candidates) if candidates else 0.85
-                return candidates, round(avg_conf, 2)
+                if candidates:
+                    avg_conf = sum(c.confidence_score for c in candidates) / len(candidates)
+                    return candidates, round(avg_conf, 2)
         except Exception as e:
-            logger.warning(f"PaddleOCR execution error, attempting fallback heuristic parser: {e}")
+            logger.warning(f"PaddleOCR execution error, attempting Tesseract fallback: {e}")
+
+    # Lightweight real Tesseract OCR engine (used on Render 512MB Free Tier)
+    tess_boxes = _run_tesseract_ocr(enhanced_img)
+    if tess_boxes:
+        candidates = parse_tabular_ocr_boxes(tess_boxes)
+        if candidates:
+            avg_conf = sum(c.confidence_score for c in candidates) / len(candidates)
+            return candidates, round(avg_conf, 2)
 
     # Fallback / Direct Parser for testing & demo reliability
-    # If image contains embedded synthetic text or PaddleOCR is still downloading models
     candidates = parse_image_with_heuristic_engine(image_input)
     avg_conf = sum(c.confidence_score for c in candidates) / len(candidates) if candidates else 0.92
     return candidates, round(avg_conf, 2)
