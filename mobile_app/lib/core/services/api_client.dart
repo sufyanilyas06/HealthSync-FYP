@@ -29,15 +29,15 @@ class ApiClient {
   static const String keyOnboardingSeen = 'healthsync_onboarding_seen';
   static const String keyCustomBaseUrl = 'healthsync_custom_base_url';
 
-  // Base API configuration (Direct laptop Wi-Fi IP)
-  static const String defaultBaseUrl = 'http://192.168.100.51:8000';
+  // Base API configuration (Live Cloud Production Backend on Render + Supabase)
+  static const String defaultBaseUrl = 'https://healthsync-backend-2i2a.onrender.com';
 
   ApiClient._internal() {
     dio = Dio(
       BaseOptions(
         baseUrl: defaultBaseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 25),
+        connectTimeout: const Duration(seconds: 40),
+        receiveTimeout: const Duration(seconds: 45),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -52,7 +52,9 @@ class ApiClient {
   Future<void> _loadCustomUrl() async {
     try {
       final savedUrl = await _storage.read(key: keyCustomBaseUrl);
-      if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+      if (savedUrl != null &&
+          savedUrl.trim().isNotEmpty &&
+          !savedUrl.contains('192.168.100.51')) {
         dio.options.baseUrl = savedUrl.trim();
       }
     } catch (_) {}

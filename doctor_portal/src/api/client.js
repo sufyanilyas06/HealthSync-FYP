@@ -1,13 +1,16 @@
 import axios from 'axios';
 
-// Uses VITE_API_BASE_URL in production (Vercel -> Cloud Backend) and '/api' proxy in local Vite dev
+// Uses VITE_API_BASE_URL in production (Vercel -> Render Backend), falls back to live Render URL in prod build, or '/api' proxy in local Vite dev
+const DEFAULT_PROD_BACKEND = 'https://healthsync-backend-2i2a.onrender.com';
 const API_BASE = import.meta.env.VITE_API_BASE_URL
   ? `${import.meta.env.VITE_API_BASE_URL.replace(/\/$/, '')}/api`
+  : import.meta.env.PROD
+  ? `${DEFAULT_PROD_BACKEND}/api`
   : '/api';
 
 const api = axios.create({
   baseURL: API_BASE,
-  timeout: 15000,
+  timeout: 45000,
   headers: {
     'Content-Type': 'application/json',
   },
