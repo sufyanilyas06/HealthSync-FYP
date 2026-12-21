@@ -73,16 +73,25 @@ class _HealthTimelineScreenState extends State<HealthTimelineScreen> {
   }
 
   Future<void> _loadTimelineData() async {
-    setState(() => _isLoading = true);
+    if (mounted && _allEntries.isEmpty) {
+      setState(() => _isLoading = true);
+    }
 
-    final uid = await ApiClient.instance.getUserId();
-    _userId = uid;
+    String? uid;
+    try {
+      uid = await ApiClient.instance.getUserId();
+      _userId = uid;
+    } catch (_) {
+      uid = null;
+    }
 
     final List<TimelineEntry> entries = [];
 
     if (uid != null && uid.isNotEmpty && !uid.startsWith('local_')) {
       try {
-        final response = await ApiClient.instance.get('/api/patients/$uid/reports');
+        final response = await ApiClient.instance
+            .get('/api/patients/$uid/reports')
+            .timeout(const Duration(seconds: 25));
         if (response.statusCode == 200 && response.data != null) {
           final data = response.data;
           final reports = (data['reports'] as List<dynamic>? ?? []);

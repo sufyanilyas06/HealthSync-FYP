@@ -208,7 +208,13 @@ class ApiClient {
       if (refreshToken == null) return false;
 
       // Make independent unintercepted request to prevent infinite loops
-      final refreshDio = Dio(BaseOptions(baseUrl: dio.options.baseUrl));
+      final refreshDio = Dio(
+        BaseOptions(
+          baseUrl: dio.options.baseUrl,
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
+        ),
+      );
       final response = await refreshDio.post(
         '/api/auth/refresh',
         data: {'refresh_token': refreshToken},
