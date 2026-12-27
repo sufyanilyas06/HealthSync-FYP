@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column,
+    Integer,
     String,
     Text,
     Date,
@@ -76,6 +77,17 @@ class Patient(Base):
         String(255),
         nullable=True,
         doc="Hashed 4-digit security PIN for persistent mobile login"
+    )
+    failed_pin_attempts = Column(
+        Integer,
+        default=0,
+        nullable=False,
+        doc="Consecutive failed PIN login attempts for brute-force lockout"
+    )
+    pin_locked_until = Column(
+        DateTime(timezone=True),
+        nullable=True,
+        doc="Timestamp until which PIN login is temporarily locked after 5 failed tries"
     )
     blood_group = Column(
         String(10),
@@ -522,7 +534,7 @@ class ClinicalRecommendation(Base):
 class OtpVerification(Base):
     """
     OTP Verification Entity
-    Stores short-lived 6-digit SIM OTP codes for mobile phone authentication.
+    Stores short-lived 6-digit Email OTP codes for account sign-up and PIN reset.
     """
     __tablename__ = "otp_verifications"
 
@@ -531,15 +543,37 @@ class OtpVerification(Base):
         primary_key=True,
         doc="Normalized E.164 phone number (+923XXXXXXXXX)"
     )
+    email = Column(
+        String(255),
+        nullable=True,
+        doc="Destination email address where the real 6-digit OTP was dispatched"
+    )
+    purpose = Column(
+        String(20),
+        default="signup",
+        nullable=False,
+        doc="OTP flow purpose: 'signup' | 'reset_pin'"
+    )
     otp_code = Column(
         String(10),
         nullable=False,
         doc="6-digit verification code"
     )
+    attempts = Column(
+        Integer,
+        default=0,
+        nullable=False,
+        doc="Number of failed verification attempts against this OTP"
+    )
     expires_at = Column(
         DateTime(timezone=True),
         nullable=False,
         doc="Expiration timestamp (5 minutes from creation)"
+    )
+    last_sent_at = Column(
+        DateTime(timezone=True),
+        nullable=True,
+        doc="Timestamp of last OTP dispatch for resend rate-limiting"
     )
     verified = Column(
         String(10),

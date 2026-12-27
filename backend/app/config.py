@@ -44,6 +44,18 @@ class Settings(BaseSettings):
     SUPABASE_URL: str = Field(default=os.getenv("SUPABASE_URL", "https://xyz.supabase.co"))
     SUPABASE_KEY: str = Field(default=os.getenv("SUPABASE_KEY", "anon-key"))
     STORAGE_BUCKET_NAME: str = "healthsync-reports"
+
+    # Real Server-Side Email OTP Configuration (Brevo HTTPS API or Gmail SMTP)
+    BREVO_API_KEY: str = Field(default=os.getenv("BREVO_API_KEY", ""))
+    SMTP_HOST: str = Field(default=os.getenv("SMTP_HOST", "smtp.gmail.com"))
+    SMTP_PORT: int = Field(default=int(os.getenv("SMTP_PORT", "587")))
+    SMTP_USER: str = Field(default=os.getenv("SMTP_USER", ""))
+    SMTP_PASSWORD: str = Field(default=os.getenv("SMTP_PASSWORD", ""))
+    SMTP_FROM_EMAIL: str = Field(default=os.getenv("SMTP_FROM_EMAIL", ""))
+    SMTP_FROM_NAME: str = Field(default=os.getenv("SMTP_FROM_NAME", "HealthSync Security"))
+    ALLOW_DEV_OTP_FALLBACK: bool = Field(
+        default=os.getenv("ALLOW_DEV_OTP_FALLBACK", "false").lower() == "true"
+    )
     
     # CORS Configuration
     CORS_ORIGINS: List[str] = [

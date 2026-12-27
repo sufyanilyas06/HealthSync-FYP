@@ -77,32 +77,42 @@ class UserLoginRequest(BaseModel):
 
 
 class SendOtpRequest(BaseModel):
-    """Request to generate and dispatch a 6-digit OTP to a Pakistani SIM number."""
-    phone_number: str = Field(..., min_length=7, max_length=25, description="Mobile phone number")
+    """Request to generate and dispatch a real 6-digit Email OTP for Sign Up or Forgot PIN."""
+    phone_number: Optional[str] = Field(None, max_length=25, description="Pakistani mobile phone number")
+    email: Optional[EmailStr] = Field(None, description="Email address where the 6-digit OTP is delivered")
+    identifier: Optional[str] = Field(None, description="Phone number or email for PIN reset lookup")
+    purpose: Literal["signup", "reset_pin"] = Field(default="signup", description="signup | reset_pin")
 
 
 class SendOtpResponse(BaseModel):
-    """Response containing SIM OTP metadata and user registration state."""
+    """Response confirming real server-side OTP dispatch (never leaks OTP in production)."""
     status: str = "sent"
     phone_number: str
-    otp_code: str = Field(..., description="6-digit OTP code for SIM SMS dispatch")
+    masked_email: str
+    delivery_channel: str = "email"
+    purpose: str = "signup"
+    otp_code: Optional[str] = Field(None, description="Populated ONLY in non-production dev/test fallback mode")
     expires_in: int = 300
     is_existing_user: bool = False
     has_pin: bool = False
     full_name: Optional[str] = None
-    sms_message: str
+    message: str = "A 6-digit verification code has been sent to your email."
 
 
 class VerifyOtpRequest(BaseModel):
-    """Request to verify the 6-digit OTP sent to the user's SIM."""
+    """Request to verify the 6-digit Email OTP sent by the server."""
     phone_number: str = Field(..., min_length=7, max_length=25)
     otp_code: str = Field(..., min_length=4, max_length=8)
+    purpose: Literal["signup", "reset_pin"] = Field(default="signup")
 
 
 class VerifyOtpResponse(BaseModel):
-    """Response after OTP verification indicating whether profile/PIN setup is needed."""
+    """Response after OTP verification issuing a short-lived signed action token."""
     status: str = "verified"
     phone_number: str
+    email: Optional[str] = None
+    purpose: str = "signup"
+    action_token: Optional[str] = Field(None, description="Signed short-lived token authorizing profile completion or PIN reset")
     is_new_user: bool
     has_pin: bool
     user_id: Optional[str] = None
@@ -114,7 +124,7 @@ class VerifyOtpResponse(BaseModel):
 
 
 class CompleteProfileRequest(BaseModel):
-    """Completes registration for a new phone-verified patient and sets their 4-digit PIN."""
+    """Completes registration for a new OTP-verified patient and sets their 4-digit PIN."""
     phone_number: str = Field(..., min_length=7, max_length=25)
     full_name: str = Field(..., min_length=2, max_length=100)
     date_of_birth: date = Field(..., description="YYYY-MM-DD")
@@ -124,20 +134,39 @@ class CompleteProfileRequest(BaseModel):
     current_medications: Optional[str] = Field(default="None reported")
     allergies: Optional[str] = Field(default="No known allergies")
     pin: str = Field(..., min_length=4, max_length=6, description="4-digit security PIN")
-    email: Optional[str] = None
+    email: Optional[EmailStr] = None
+    signup_token: Optional[str] = Field(None, description="Signed action_token returned by /api/auth/verify-otp")
 
 
 class SetPinRequest(BaseModel):
-    """Sets or updates a user's 4-digit security PIN."""
+    """Sets or updates a user's 4-digit security PIN (requires auth JWT or reset_token)."""
     user_id: Optional[str] = None
     phone_number: Optional[str] = None
     pin: str = Field(..., min_length=4, max_length=6, description="4-digit security PIN")
+    current_pin: Optional[str] = None
+    reset_token: Optional[str] = None
+
+
+class ResetPinRequest(BaseModel):
+    """Completes Forgot PIN reset after Email OTP verification."""
+    phone_number: str = Field(..., min_length=7, max_length=25)
+    reset_token: str = Field(..., min_length=10, description="Signed pin_reset action token from /api/auth/verify-otp")
+    new_pin: str = Field(..., min_length=4, max_length=6, description="New 4-digit security PIN")
+    email: Optional[EmailStr] = Field(None, description="Optional verified email to bind if account used a legacy placeholder")
+
+
+class ChangePinRequest(BaseModel):
+    """Authenticated in-app PIN change requiring current PIN verification."""
+    current_pin: str = Field(..., min_length=4, max_length=6)
+    new_pin: str = Field(..., min_length=4, max_length=6)
 
 
 class PinLoginRequest(BaseModel):
-    """Authenticates an existing session using the user's 4-digit PIN."""
+    """Authenticates an existing patient via Phone/Email/User ID + 4-digit PIN."""
     user_id: Optional[str] = None
     phone_number: Optional[str] = None
+    email: Optional[str] = None
+    identifier: Optional[str] = None
     pin: str = Field(..., min_length=4, max_length=6, description="4-digit security PIN")
 
 

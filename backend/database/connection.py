@@ -61,6 +61,12 @@ def init_db():
         "ALTER TABLE doctors ADD COLUMN password_hash VARCHAR(255)",
         "ALTER TABLE clinical_recommendations ADD COLUMN urgency_level VARCHAR(20) DEFAULT 'Medium'",
         "ALTER TABLE clinical_recommendations ADD COLUMN rec_type VARCHAR(40) DEFAULT 'Follow-up Test'",
+        "ALTER TABLE patients ADD COLUMN failed_pin_attempts INTEGER DEFAULT 0 NOT NULL",
+        "ALTER TABLE patients ADD COLUMN pin_locked_until TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE otp_verifications ADD COLUMN email VARCHAR(255)",
+        "ALTER TABLE otp_verifications ADD COLUMN purpose VARCHAR(20) DEFAULT 'signup' NOT NULL",
+        "ALTER TABLE otp_verifications ADD COLUMN attempts INTEGER DEFAULT 0 NOT NULL",
+        "ALTER TABLE otp_verifications ADD COLUMN last_sent_at TIMESTAMP WITH TIME ZONE",
     ]
     for stmt in migration_statements:
         try:

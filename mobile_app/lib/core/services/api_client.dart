@@ -24,7 +24,9 @@ class ApiClient {
   static const String keyUserRole = 'healthsync_user_role';
   static const String keyUserName = 'healthsync_user_name';
   static const String keyUserPhone = 'healthsync_user_phone';
+  static const String keyUserEmail = 'healthsync_user_email';
   static const String keyUserPin = 'healthsync_user_pin';
+  static const String keyBiometricEnabled = 'healthsync_biometric_enabled';
   static const String keyUserProfileJson = 'healthsync_user_profile_json';
   static const String keyOnboardingSeen = 'healthsync_onboarding_seen';
   static const String keyCustomBaseUrl = 'healthsync_cloud_base_url_v2';
@@ -58,9 +60,7 @@ class ApiClient {
     } catch (_) {}
   }
 
-  /// Self-heals offline local sessions: if the user registered while Render was waking up
-  /// (leaving a `local_jwt_` token), automatically registers/syncs them with the live cloud backend
-  /// and saves a real JWT so QR linking and cloud sync work seamlessly.
+  /// Self-heals sessions only via PIN login (NEVER overwrites an existing patient profile).
   Future<bool> ensureCloudSession() async {
     final token = await getAccessToken();
     final uid = await getUserId();
@@ -68,19 +68,26 @@ class ApiClient {
     if (!isLocalToken) return true;
 
     final phone = await getUserPhone();
+    final email = await getUserEmail();
     final pin = await getUserPin();
     final profile = await getProfileMap() ?? {};
     final fullName = (await getUserName()) ?? profile['full_name']?.toString() ?? 'HealthSync Patient';
 
-    if (phone == null || phone.isEmpty || pin == null || pin.length < 4) {
+    if ((phone == null || phone.isEmpty) && (email == null || email.isEmpty)) {
+      return false;
+    }
+    if (pin == null || pin.length < 4) {
       return false;
     }
 
     try {
-      // Try PIN login first in case account already exists on cloud DB
       final loginRes = await dio.post(
         '/api/auth/pin-login',
-        data: {'phone_number': phone, 'pin': pin},
+        data: {
+          if (phone != null && phone.isNotEmpty) 'phone_number': phone,
+          if (email != null && email.isNotEmpty) 'email': email,
+          'pin': pin,
+        },
       );
       if (loginRes.statusCode == 200 && loginRes.data != null) {
         final d = loginRes.data;
@@ -91,38 +98,7 @@ class ApiClient {
           role: 'patient',
           fullName: d['full_name'] ?? fullName,
           phoneNumber: phone,
-          pin: pin,
-          profile: d['profile'] is Map ? Map<String, dynamic>.from(d['profile']) : profile,
-        );
-        return true;
-      }
-    } catch (_) {}
-
-    try {
-      // Otherwise complete-profile on cloud DB to mint a real JWT
-      final compRes = await dio.post(
-        '/api/auth/complete-profile',
-        data: {
-          'phone_number': phone,
-          'full_name': fullName,
-          'date_of_birth': profile['date_of_birth'] ?? '1998-06-15',
-          'gender': profile['gender'] ?? 'Male',
-          'blood_group': profile['blood_group'] ?? 'O+',
-          'chronic_conditions': profile['chronic_conditions'] ?? 'None reported',
-          'current_medications': profile['current_medications'] ?? 'None reported',
-          'allergies': profile['allergies'] ?? 'No known allergies',
-          'pin': pin,
-        },
-      );
-      if ((compRes.statusCode == 200 || compRes.statusCode == 201) && compRes.data != null) {
-        final d = compRes.data;
-        await saveAuthSession(
-          accessToken: d['jwt'] ?? '',
-          refreshToken: d['refresh_token'] ?? '',
-          userId: d['user_id'] ?? '',
-          role: 'patient',
-          fullName: d['full_name'] ?? fullName,
-          phoneNumber: phone,
+          email: d['profile'] is Map ? d['profile']['email_address']?.toString() : email,
           pin: pin,
           profile: d['profile'] is Map ? Map<String, dynamic>.from(d['profile']) : profile,
         );
@@ -246,6 +222,7 @@ class ApiClient {
     required String role,
     String? fullName,
     String? phoneNumber,
+    String? email,
     String? pin,
     Map<String, dynamic>? profile,
   }) async {
@@ -258,6 +235,12 @@ class ApiClient {
     }
     if (phoneNumber != null && phoneNumber.isNotEmpty) {
       await _storage.write(key: keyUserPhone, value: phoneNumber);
+    }
+    final resolvedEmail = (email != null && email.isNotEmpty)
+        ? email
+        : profile?['email_address']?.toString();
+    if (resolvedEmail != null && resolvedEmail.isNotEmpty) {
+      await _storage.write(key: keyUserEmail, value: resolvedEmail);
     }
     if (pin != null && pin.isNotEmpty) {
       await _storage.write(key: keyUserPin, value: pin);
@@ -319,7 +302,17 @@ class ApiClient {
   Future<String?> getUserRole() async => await _storage.read(key: keyUserRole);
   Future<String?> getUserName() async => await _storage.read(key: keyUserName);
   Future<String?> getUserPhone() async => await _storage.read(key: keyUserPhone);
+  Future<String?> getUserEmail() async => await _storage.read(key: keyUserEmail);
   Future<String?> getUserPin() async => await _storage.read(key: keyUserPin);
+
+  Future<bool> isBiometricEnabled() async {
+    final val = await _storage.read(key: keyBiometricEnabled);
+    return val == 'true';
+  }
+
+  Future<void> setBiometricEnabled(bool enabled) async {
+    await _storage.write(key: keyBiometricEnabled, value: enabled ? 'true' : 'false');
+  }
 
   /// Clears active session and PIN lock when the user explicitly logs out.
   Future<void> clearTokens() async {
@@ -329,7 +322,9 @@ class ApiClient {
     await _storage.delete(key: keyUserRole);
     await _storage.delete(key: keyUserName);
     await _storage.delete(key: keyUserPhone);
+    await _storage.delete(key: keyUserEmail);
     await _storage.delete(key: keyUserPin);
+    await _storage.delete(key: keyBiometricEnabled);
     await _storage.delete(key: keyUserProfileJson);
   }
 

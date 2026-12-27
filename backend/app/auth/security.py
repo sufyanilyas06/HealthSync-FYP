@@ -139,6 +139,39 @@ def decode_token(token: str) -> Dict[str, Any]:
     return jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.ALGORITHM])
 
 
+def create_action_token(
+    data: Dict[str, Any],
+    token_type: str,
+    expires_minutes: int = 15,
+) -> str:
+    """
+    Creates a short-lived signed single-purpose action token (e.g., 'signup_verified'
+    or 'pin_reset') issued only after real server-side Email OTP verification.
+    """
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(minutes=expires_minutes)
+    to_encode.update({
+        "exp": expire,
+        "iat": datetime.now(timezone.utc),
+        "type": token_type,
+    })
+    return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def verify_action_token(token: str, expected_type: str) -> Dict[str, Any]:
+    """
+    Verifies a short-lived action token and ensures its type matches `expected_type`.
+    Raises ValueError if invalid, expired, or wrong purpose.
+    """
+    try:
+        payload = decode_token(token)
+    except JWTError as exc:
+        raise ValueError("Verification session expired or invalid. Please request a new OTP.") from exc
+    if payload.get("type") != expected_type:
+        raise ValueError("Invalid verification token purpose.")
+    return payload
+
+
 def init_firebase_admin():
     """Initializes Firebase Admin SDK if credentials exist."""
     global _firebase_initialized

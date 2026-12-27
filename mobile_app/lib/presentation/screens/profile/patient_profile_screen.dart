@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/api_client.dart';
+import '../../../core/services/biometric_service.dart';
 import '../../../core/database/sqlite_manager.dart';
 import '../../widgets/custom_card.dart';
 import '../../widgets/status_badge.dart';
@@ -26,6 +27,8 @@ class PatientProfileScreen extends StatefulWidget {
 class _PatientProfileScreenState extends State<PatientProfileScreen> {
   String _selectedLanguage = 'English';
   bool _notificationsEnabled = true;
+  bool _biometricSupported = false;
+  bool _biometricEnabled = false;
 
   String _userId = '';
   String _fullName = 'Patient';
@@ -48,10 +51,14 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
     final name = await ApiClient.instance.getUserName();
     final phone = await ApiClient.instance.getUserPhone();
     final map = await ApiClient.instance.getProfileMap();
+    final bioAvail = await BiometricService.instance.isBiometricAvailable();
+    final bioEnabled = await ApiClient.instance.isBiometricEnabled();
 
     if (mounted) {
       setState(() {
         _userId = uid;
+        _biometricSupported = bioAvail;
+        _biometricEnabled = bioAvail && bioEnabled;
         if (name != null && name.isNotEmpty) _fullName = name;
         if (phone != null && phone.isNotEmpty) _phoneNumber = phone;
         if (map != null) {
@@ -620,7 +627,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                         _buildProfileRow(
                           icon: Icons.pin_outlined,
                           label: '4-Digit Login PIN',
-                          subtitle: 'Active · Tap to change your 4-digit PIN',
+                          subtitle: 'Active · Tap to verify current PIN & change',
                           onTap: () {
                             Navigator.push(
                               context,
@@ -633,6 +640,27 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                             );
                           },
                         ),
+                        if (_biometricSupported)
+                          _buildToggleRow(
+                            icon: Icons.fingerprint_rounded,
+                            label: 'Fingerprint Unlock',
+                            subtitle: _biometricEnabled
+                                ? 'Enabled · Unlock app with biometrics'
+                                : 'Off · Use fingerprint on PIN lock screen',
+                            value: _biometricEnabled,
+                            onChanged: (val) async {
+                              if (val) {
+                                final ok = await BiometricService.instance.authenticate(
+                                  reason: 'Confirm your fingerprint to enable biometric unlock',
+                                );
+                                if (!ok) return;
+                              }
+                              await ApiClient.instance.setBiometricEnabled(val);
+                              if (mounted) {
+                                setState(() => _biometricEnabled = val);
+                              }
+                            },
+                          ),
                         _buildProfileRow(
                           icon: Icons.language_rounded,
                           label: 'Language',
@@ -818,7 +846,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                     ),
                   ),
                   Text(
-                    'Requires SIM OTP verification on next login',
+                    'Sign back in anytime with your Phone & 4-Digit PIN',
                     style: GoogleFonts.dmSans(
                       fontSize: 11,
                       color: AppColors.n500,

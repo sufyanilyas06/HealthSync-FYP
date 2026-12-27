@@ -10,10 +10,14 @@ import 'pin_setup_screen.dart';
 /// Collects real demographic and medical baseline details before setting a 4-digit PIN.
 class CompleteProfileScreen extends StatefulWidget {
   final String phoneNumber;
+  final String email;
+  final String signupToken;
 
   const CompleteProfileScreen({
     super.key,
     required this.phoneNumber,
+    this.email = '',
+    this.signupToken = '',
   });
 
   @override
@@ -73,6 +77,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
     final registrationData = {
       'phone_number': widget.phoneNumber,
+      if (widget.email.isNotEmpty) 'email': widget.email,
+      if (widget.signupToken.isNotEmpty) 'signup_token': widget.signupToken,
       'full_name': fullName,
       'date_of_birth': DateFormat('yyyy-MM-dd').format(_selectedDob),
       'gender': _selectedGender,
@@ -93,6 +99,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       MaterialPageRoute(
         builder: (_) => PinSetupScreen(
           phoneNumber: widget.phoneNumber,
+          email: widget.email,
           isNewRegistration: true,
           registrationPayload: registrationData,
         ),
@@ -142,10 +149,12 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Verified SIM: ${widget.phoneNumber} · Used to calibrate age & gender medical reference ranges.',
+                widget.email.isNotEmpty
+                    ? 'Verified: ${widget.phoneNumber} · ${widget.email}'
+                    : 'Verified: ${widget.phoneNumber} · Used to calibrate age & gender medical reference ranges.',
                 style: GoogleFonts.dmSans(
                   fontSize: 12.5,
-                  color: Colors.white.withOpacity(0.60),
+                  color: Colors.white.withValues(alpha: 0.65),
                   height: 1.4,
                 ),
               ),

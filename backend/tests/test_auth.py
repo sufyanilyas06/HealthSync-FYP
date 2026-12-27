@@ -195,32 +195,39 @@ def test_tc03_unauthorized_access_protection():
 
 
 def test_sim_otp_pin_persistent_login_and_dashboard():
-    """Verifies first-time SIM OTP -> Complete Profile & PIN -> Persistent 4-Digit PIN Login -> Live Dashboard."""
+    """Verifies first-time Email OTP -> Complete Profile & PIN -> Persistent 4-Digit PIN Login -> Live Dashboard."""
     rand_digits = str(uuid.uuid4().int)[:7]
     test_phone = f"0300{rand_digits}"
+    test_email = f"zain_{rand_digits}@gmail.com"
 
-    # 1. Request SIM OTP
-    otp_res = client.post("/api/auth/send-otp", json={"phone_number": test_phone})
+    # 1. Request Email OTP for Sign Up
+    otp_res = client.post(
+        "/api/auth/send-otp",
+        json={"phone_number": test_phone, "email": test_email, "purpose": "signup"}
+    )
     assert otp_res.status_code == 200
     otp_data = otp_res.json()
     assert otp_data["status"] == "sent"
     assert len(otp_data["otp_code"]) == 6
     assert otp_data["is_existing_user"] is False
 
-    # 2. Verify OTP (First time -> is_new_user == True)
+    # 2. Verify OTP (First time -> is_new_user == True + signed signup action_token)
     ver_res = client.post(
         "/api/auth/verify-otp",
-        json={"phone_number": test_phone, "otp_code": otp_data["otp_code"]}
+        json={"phone_number": test_phone, "otp_code": otp_data["otp_code"], "purpose": "signup"}
     )
     assert ver_res.status_code == 200
     ver_data = ver_res.json()
     assert ver_data["is_new_user"] is True
+    signup_token = ver_data["action_token"]
 
     # 3. Complete Profile & Set 4-Digit PIN
     comp_res = client.post(
         "/api/auth/complete-profile",
         json={
             "phone_number": test_phone,
+            "email": test_email,
+            "signup_token": signup_token,
             "full_name": "Zain Ul Abideen",
             "date_of_birth": "1998-04-15",
             "gender": "Male",

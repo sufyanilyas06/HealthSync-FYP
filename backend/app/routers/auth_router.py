@@ -6,6 +6,7 @@ Complies with SDS Section 6 API Contracts and Section 10.2 Security requirements
 
 import random
 import re
+import secrets
 from datetime import datetime, timezone, timedelta
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -16,6 +17,8 @@ from app.auth.security import (
     create_access_token,
     create_refresh_token,
     create_scoped_qr_token,
+    create_action_token,
+    verify_action_token,
     decode_token,
     verify_firebase_id_token,
     hash_pin,
@@ -24,6 +27,12 @@ from app.auth.security import (
     verify_password_pbkdf2
 )
 from app.auth.rbac import get_current_user
+from app.services.email_service import (
+    send_otp_email,
+    mask_email,
+    EmailServiceNotConfiguredError,
+    EmailDeliveryError,
+)
 from app.schemas.auth_schemas import (
     UserRegisterRequest,
     UserLoginRequest,
@@ -37,6 +46,8 @@ from app.schemas.auth_schemas import (
     VerifyOtpResponse,
     CompleteProfileRequest,
     SetPinRequest,
+    ResetPinRequest,
+    ChangePinRequest,
     PinLoginRequest,
     UpdateProfileRequest
 )
@@ -446,82 +457,228 @@ async def get_current_user_profile(
 # Market-Ready Mobile Phone OTP + 4-Digit Persistent PIN Authentication
 # ─────────────────────────────────────────────────────────────────────────────
 
+MAX_PIN_ATTEMPTS = 5
+PIN_LOCKOUT_MINUTES = 15
+MAX_OTP_ATTEMPTS = 5
+OTP_RESEND_COOLDOWN_SECONDS = 45
+
+
+def _find_patient_by_identifier(db: Session, identifier: str):
+    """Finds a patient by email address or Pakistani phone number."""
+    cleaned = (identifier or "").strip()
+    if not cleaned:
+        return None
+    if "@" in cleaned:
+        return db.query(Patient).filter(Patient.email_address == cleaned.lower()).first()
+    return _find_patient_by_phone(db, cleaned)
+
+
+def _is_valid_4_digit_pin(pin: str) -> bool:
+    return bool(re.fullmatch(r"\d{4,6}", (pin or "").strip()))
+
+
 @router.post(
     "/auth/send-otp",
     response_model=SendOtpResponse,
-    summary="Generate 6-digit SIM OTP code for mobile number verification"
+    summary="Generate and dispatch a real 6-digit Email OTP (Sign Up or Forgot PIN)"
 )
 async def send_mobile_otp(
     request: SendOtpRequest,
     db: Session = Depends(get_db)
 ):
     """
-    Generates a fresh 6-digit OTP code with a 5-minute validity window.
-    Returns the OTP payload so the Android device can transmit it directly via SIM SmsManager
-    (or external SMS gateway when configured).
+    Dispatches a real server-side 6-digit OTP via Email (Brevo API / SMTP):
+    - purpose='signup': Ensures phone & email are NOT already registered (409 if existing),
+      then sends a real 6-digit OTP to the provided email.
+    - purpose='reset_pin': Looks up the existing patient by phone/email (404 if not found),
+      then sends a real 6-digit PIN-reset OTP to their registered email.
+    Never leaks otp_code in production responses.
     """
-    norm_phone = normalize_pakistani_phone(request.phone_number)
-    if len(norm_phone) < 12:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please enter a valid 10-digit Pakistani mobile number (e.g. 312 345 6789)."
-        )
+    purpose = request.purpose or "signup"
+    now_utc = datetime.now(timezone.utc)
 
-    otp_code = f"{random.randint(100000, 999999)}"
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    if purpose == "signup":
+        if not request.phone_number:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please enter your Pakistani mobile number to sign up."
+            )
+        norm_phone = normalize_pakistani_phone(request.phone_number)
+        if len(norm_phone) != 13 or not norm_phone.startswith("+923"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please enter a valid 10-digit Pakistani mobile number (3XX XXX XXXX)."
+            )
+        if not request.email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please enter your email address to receive your real 6-digit verification code."
+            )
+        target_email = str(request.email).strip().lower()
 
+        existing_by_phone = _find_patient_by_phone(db, norm_phone)
+        if existing_by_phone:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this mobile number already exists. Please switch to Sign In with your 4-digit PIN."
+            )
+        existing_by_email = db.query(Patient).filter(Patient.email_address == target_email).first()
+        if existing_by_email:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email address already exists. Please switch to Sign In instead."
+            )
+        existing_patient = None
+        full_name = ""
+
+    else:  # purpose == "reset_pin"
+        lookup = (request.identifier or request.phone_number or (str(request.email) if request.email else "")).strip()
+        if not lookup:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please enter your registered mobile number or email address."
+            )
+        existing_patient = _find_patient_by_identifier(db, lookup)
+        if not existing_patient:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No HealthSync account found for that phone number or email. Please Sign Up first."
+            )
+        norm_phone = normalize_pakistani_phone(existing_patient.contact_number or request.phone_number or "")
+        if len(norm_phone) < 12:
+            norm_phone = f"email:{existing_patient.email_address.lower()}"
+
+        # Handle legacy placeholder emails (@healthsync.pk) gracefully if user supplies their real email
+        stored_email = (existing_patient.email_address or "").strip().lower()
+        if stored_email.endswith("@healthsync.pk"):
+            if request.email:
+                candidate = str(request.email).strip().lower()
+                clash = db.query(Patient).filter(
+                    Patient.email_address == candidate,
+                    Patient.patient_id != existing_patient.patient_id,
+                ).first()
+                if clash:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="That email address is already linked to another account."
+                    )
+                target_email = candidate
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="This legacy account does not have a real email linked yet. Please enter your email address to receive the PIN reset code."
+                )
+        else:
+            target_email = stored_email
+        full_name = existing_patient.full_name or ""
+
+    # Resend cooldown check (enforced in production when same purpose was just sent)
     record = db.query(OtpVerification).filter(OtpVerification.phone_number == norm_phone).first()
+    if record and record.last_sent_at and settings.ENVIRONMENT.lower() == "production":
+        last_sent = record.last_sent_at
+        if last_sent.tzinfo is None:
+            last_sent = last_sent.replace(tzinfo=timezone.utc)
+        elapsed = (now_utc - last_sent).total_seconds()
+        if elapsed < OTP_RESEND_COOLDOWN_SECONDS and record.purpose == purpose:
+            wait_sec = int(OTP_RESEND_COOLDOWN_SECONDS - elapsed)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Please wait {wait_sec} seconds before requesting another OTP."
+            )
+
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = now_utc + timedelta(minutes=5)
+
+    # Dispatch real Email OTP BEFORE committing record so failed deliveries don't lock cooldown
+    try:
+        delivery_channel = send_otp_email(
+            to_email=target_email,
+            otp_code=otp_code,
+            purpose=purpose,
+            full_name=full_name,
+        )
+    except EmailServiceNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc)
+        ) from exc
+    except EmailDeliveryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Could not deliver OTP email right now. Please try again in a moment. ({exc})"
+        ) from exc
+
     if record:
+        record.email = target_email
+        record.purpose = purpose
         record.otp_code = otp_code
+        record.attempts = 0
         record.expires_at = expires_at
+        record.last_sent_at = now_utc
         record.verified = "false"
     else:
         record = OtpVerification(
             phone_number=norm_phone,
+            email=target_email,
+            purpose=purpose,
             otp_code=otp_code,
+            attempts=0,
             expires_at=expires_at,
+            last_sent_at=now_utc,
             verified="false"
         )
         db.add(record)
     db.commit()
 
-    existing_patient = _find_patient_by_phone(db, norm_phone)
-    sms_msg = f"HealthSync: Your verification OTP is {otp_code}. Valid for 5 minutes. Do not share this code."
+    masked = mask_email(target_email)
+    is_prod = settings.ENVIRONMENT.lower() == "production"
 
     return SendOtpResponse(
         status="sent",
         phone_number=norm_phone,
-        otp_code=otp_code,
+        masked_email=masked,
+        delivery_channel=delivery_channel,
+        purpose=purpose,
+        otp_code=None if is_prod else (otp_code if delivery_channel == "dev_log" else None),
         expires_in=300,
         is_existing_user=existing_patient is not None,
         has_pin=bool(existing_patient and existing_patient.pin_hash),
         full_name=existing_patient.full_name if existing_patient else None,
-        sms_message=sms_msg
+        message=f"A 6-digit verification code has been sent to {masked}."
     )
 
 
 @router.post(
     "/auth/verify-otp",
     response_model=VerifyOtpResponse,
-    summary="Verify 6-digit SIM OTP code and resolve patient account state"
+    summary="Verify 6-digit Email OTP and mint a signed single-purpose action token"
 )
 async def verify_mobile_otp(
     request: VerifyOtpRequest,
     db: Session = Depends(get_db)
 ):
     """
-    Verifies the 6-digit OTP code sent to the user's SIM.
-    - If existing patient: issues JWT + refresh token and returns profile + has_pin flag.
-    - If new patient: returns is_new_user=True so the mobile app prompts for profile & 4-digit PIN setup.
+    Verifies the 6-digit OTP code sent via real Email OTP service.
+    Enforces expiry (5 min) and max 5 verification attempts per OTP.
+    Issues a signed short-lived `action_token`:
+    - purpose='signup': type='signup_verified' -> authorizes /api/auth/complete-profile
+    - purpose='reset_pin': type='pin_reset' -> authorizes /api/auth/reset-pin
     """
-    norm_phone = normalize_pakistani_phone(request.phone_number)
+    raw_key = request.phone_number.strip()
+    norm_phone = raw_key if raw_key.startswith("email:") else normalize_pakistani_phone(raw_key)
     entered_code = request.otp_code.strip()
 
     record = db.query(OtpVerification).filter(OtpVerification.phone_number == norm_phone).first()
-    if not record:
+    if not record or record.verified == "true":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No OTP was requested for this phone number. Please request a new OTP."
+            detail="No active OTP found for this account. Please request a new code."
+        )
+
+    if record.purpose != request.purpose:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="OTP purpose mismatch. Please request a fresh verification code."
         )
 
     now_utc = datetime.now(timezone.utc)
@@ -535,52 +692,83 @@ async def verify_mobile_otp(
             detail="OTP has expired. Please tap Resend to receive a new code."
         )
 
-    if record.otp_code != entered_code:
+    if (record.attempts or 0) >= MAX_OTP_ATTEMPTS:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid OTP code. Please check the SMS on your SIM and try again."
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many incorrect OTP attempts. Please request a new verification code."
         )
 
+    if not secrets.compare_digest(record.otp_code, entered_code):
+        record.attempts = (record.attempts or 0) + 1
+        db.commit()
+        remaining = max(0, MAX_OTP_ATTEMPTS - record.attempts)
+        if remaining == 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many incorrect OTP attempts. Please request a new verification code."
+            )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid OTP code. {remaining} attempt{'s' if remaining != 1 else ''} remaining."
+        )
+
+    verified_email = record.email
     record.verified = "true"
+    record.otp_code = "USED"
     db.commit()
 
-    patient = _find_patient_by_phone(db, norm_phone)
-    if patient:
-        # Normalize stored contact_number if needed
-        if patient.contact_number != norm_phone:
-            patient.contact_number = norm_phone
-            db.commit()
-            db.refresh(patient)
-
-        user_id = str(patient.patient_id)
-        token_claims = {"sub": user_id, "role": "patient", "name": patient.full_name}
-        access_token = create_access_token(token_claims)
-        refresh_token = create_refresh_token(token_claims)
-
+    if request.purpose == "reset_pin":
+        patient = _find_patient_by_phone(db, norm_phone)
+        if not patient and verified_email:
+            patient = db.query(Patient).filter(Patient.email_address == verified_email.lower()).first()
+        if not patient:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Patient account not found."
+            )
+        reset_token = create_action_token(
+            {
+                "sub": str(patient.patient_id),
+                "phone_number": norm_phone,
+                "email": verified_email,
+            },
+            token_type="pin_reset",
+            expires_minutes=15,
+        )
         return VerifyOtpResponse(
             status="verified",
             phone_number=norm_phone,
+            email=verified_email,
+            purpose="reset_pin",
+            action_token=reset_token,
             is_new_user=False,
             has_pin=bool(patient.pin_hash),
-            user_id=user_id,
+            user_id=str(patient.patient_id),
             role="patient",
             full_name=patient.full_name,
-            jwt=access_token,
-            refresh_token=refresh_token,
-            profile=patient.to_dict()
+            profile=patient.to_dict(),
         )
 
+    # Sign-Up verification path
+    signup_token = create_action_token(
+        {
+            "phone_number": norm_phone,
+            "email": verified_email,
+        },
+        token_type="signup_verified",
+        expires_minutes=20,
+    )
     return VerifyOtpResponse(
         status="verified",
         phone_number=norm_phone,
+        email=verified_email,
+        purpose="signup",
+        action_token=signup_token,
         is_new_user=True,
         has_pin=False,
         user_id=None,
         role="patient",
         full_name=None,
-        jwt=None,
-        refresh_token=None,
-        profile=None
     )
 
 
@@ -588,57 +776,80 @@ async def verify_mobile_otp(
     "/auth/complete-profile",
     response_model=TokenResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Complete new patient registration after first-time OTP verification and set 4-digit PIN"
+    summary="Complete NEW patient registration after Email OTP verification and set 4-digit PIN"
 )
 async def complete_patient_profile(
     request: CompleteProfileRequest,
     db: Session = Depends(get_db)
 ):
     """
-    Creates (or updates) a patient profile associated with an OTP-verified phone number,
+    Creates a brand-new patient profile associated with an OTP-verified phone & email,
     stores their hashed 4-digit security PIN, and issues session JWT tokens.
+    Refuses to overwrite existing accounts (returns 409 Conflict).
     """
+    if not _is_valid_4_digit_pin(request.pin):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Security PIN must be 4 to 6 numeric digits."
+        )
+
     norm_phone = normalize_pakistani_phone(request.phone_number)
     digits_only = norm_phone.replace("+", "")
+    verified_email = str(request.email).strip().lower() if request.email else None
 
-    patient = _find_patient_by_phone(db, norm_phone)
-    pin_hashed = hash_pin(request.pin)
-
-    if patient:
-        patient.full_name = request.full_name.strip()
-        patient.date_of_birth = request.date_of_birth
-        patient.gender = request.gender
-        patient.contact_number = norm_phone
-        patient.blood_group = request.blood_group or "O+"
-        patient.chronic_conditions = request.chronic_conditions or "None reported"
-        patient.current_medications = request.current_medications or "None reported"
-        patient.allergies = request.allergies or "No known allergies"
-        patient.pin_hash = pin_hashed
-        db.commit()
-        db.refresh(patient)
-    else:
-        email_addr = request.email or f"user_{digits_only}@healthsync.pk"
-        # Ensure unique email & firebase_uid
-        if db.query(Patient).filter(Patient.email_address == email_addr).first():
-            email_addr = f"user_{digits_only}_{random.randint(100, 999)}@healthsync.pk"
-        fb_uid = f"sim_{digits_only}_{random.randint(1000, 9999)}"
-
-        patient = Patient(
-            firebase_uid=fb_uid,
-            full_name=request.full_name.strip(),
-            email_address=email_addr,
-            date_of_birth=request.date_of_birth,
-            gender=request.gender,
-            contact_number=norm_phone,
-            blood_group=request.blood_group or "O+",
-            chronic_conditions=request.chronic_conditions or "None reported",
-            current_medications=request.current_medications or "None reported",
-            allergies=request.allergies or "No known allergies",
-            pin_hash=pin_hashed
+    if request.signup_token:
+        try:
+            claims = verify_action_token(request.signup_token, "signup_verified")
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+        if claims.get("phone_number") != norm_phone:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Verification token does not match this phone number."
+            )
+        if claims.get("email"):
+            verified_email = claims["email"].strip().lower()
+    elif settings.ENVIRONMENT.lower() == "production":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Email OTP verification is required before creating an account."
         )
-        db.add(patient)
-        db.commit()
-        db.refresh(patient)
+
+    # STRICT conflict protection: NEVER overwrite an existing patient profile!
+    if _find_patient_by_phone(db, norm_phone):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this phone number already exists. Please Sign In with your 4-digit PIN."
+        )
+
+    email_addr = verified_email or f"user_{digits_only}@healthsync.pk"
+    if db.query(Patient).filter(Patient.email_address == email_addr).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email address already exists. Please Sign In instead."
+        )
+
+    pin_hashed = hash_pin(request.pin)
+    fb_uid = f"hs_pat_{digits_only}_{secrets.token_hex(4)}"
+
+    patient = Patient(
+        firebase_uid=fb_uid,
+        full_name=request.full_name.strip(),
+        email_address=email_addr,
+        date_of_birth=request.date_of_birth,
+        gender=request.gender,
+        contact_number=norm_phone,
+        blood_group=request.blood_group or "O+",
+        chronic_conditions=request.chronic_conditions or "None reported",
+        current_medications=request.current_medications or "None reported",
+        allergies=request.allergies or "No known allergies",
+        pin_hash=pin_hashed,
+        failed_pin_attempts=0,
+        pin_locked_until=None,
+    )
+    db.add(patient)
+    db.commit()
+    db.refresh(patient)
 
     user_id = str(patient.patient_id)
     token_claims = {"sub": user_id, "role": "patient", "name": patient.full_name}
@@ -657,22 +868,36 @@ async def complete_patient_profile(
 
 
 @router.post(
-    "/auth/set-pin",
-    summary="Set or update 4-digit security PIN for persistent mobile login"
+    "/auth/reset-pin",
+    response_model=TokenResponse,
+    summary="Reset forgotten 4-digit PIN using signed Email OTP reset_token"
 )
-async def set_patient_pin(
-    request: SetPinRequest,
+async def reset_patient_pin(
+    request: ResetPinRequest,
     db: Session = Depends(get_db)
 ):
-    """Sets or updates the 4-digit PIN for an existing patient."""
-    patient = None
-    if request.user_id:
-        try:
-            patient = db.query(Patient).filter(Patient.patient_id == UUID(request.user_id)).first()
-        except Exception:
-            pass
-    if not patient and request.phone_number:
-        patient = _find_patient_by_phone(db, request.phone_number)
+    """
+    Completes Forgot PIN recovery:
+    1. Validates the short-lived `pin_reset` token issued after real Email OTP verification.
+    2. Updates `pin_hash`, clears brute-force lockout counters, preserves all reports/profile.
+    3. Issues fresh session JWT tokens so the patient enters Dashboard immediately.
+    """
+    if not _is_valid_4_digit_pin(request.new_pin):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New PIN must be 4 to 6 numeric digits."
+        )
+
+    try:
+        claims = verify_action_token(request.reset_token, "pin_reset")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    patient_id_str = claims.get("sub")
+    try:
+        patient = db.query(Patient).filter(Patient.patient_id == UUID(patient_id_str)).first()
+    except Exception:
+        patient = None
 
     if not patient:
         raise HTTPException(
@@ -680,7 +905,19 @@ async def set_patient_pin(
             detail="Patient account not found."
         )
 
-    patient.pin_hash = hash_pin(request.pin)
+    # Bind real email if patient had a legacy @healthsync.pk placeholder
+    token_email = (claims.get("email") or (str(request.email) if request.email else "")).strip().lower()
+    if token_email and patient.email_address.endswith("@healthsync.pk"):
+        clash = db.query(Patient).filter(
+            Patient.email_address == token_email,
+            Patient.patient_id != patient.patient_id,
+        ).first()
+        if not clash:
+            patient.email_address = token_email
+
+    patient.pin_hash = hash_pin(request.new_pin)
+    patient.failed_pin_attempts = 0
+    patient.pin_locked_until = None
     db.commit()
     db.refresh(patient)
 
@@ -689,12 +926,91 @@ async def set_patient_pin(
     access_token = create_access_token(token_claims)
     refresh_token = create_refresh_token(token_claims)
 
+    return TokenResponse(
+        user_id=user_id,
+        role="patient",
+        full_name=patient.full_name,
+        jwt=access_token,
+        refresh_token=refresh_token,
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        profile=patient.to_dict()
+    )
+
+
+@router.post(
+    "/auth/change-pin",
+    summary="Authenticated in-app PIN change requiring current 4-digit PIN verification"
+)
+async def change_patient_pin(
+    request: ChangePinRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Allows a signed-in patient to update their PIN only after verifying their current PIN."""
+    if current_user.get("role") != "patient":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only patients can change mobile PIN.")
+    if not _is_valid_4_digit_pin(request.new_pin):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="New PIN must be 4 to 6 numeric digits.")
+
+    patient = current_user["entity"]
+    if patient.pin_hash and not verify_pin(request.current_pin, patient.pin_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current 4-digit PIN is incorrect."
+        )
+
+    patient.pin_hash = hash_pin(request.new_pin)
+    patient.failed_pin_attempts = 0
+    patient.pin_locked_until = None
+    db.commit()
+    db.refresh(patient)
+
+    user_id = str(patient.patient_id)
+    token_claims = {"sub": user_id, "role": "patient", "name": patient.full_name}
+    return {
+        "status": "pin_updated",
+        "user_id": user_id,
+        "full_name": patient.full_name,
+        "jwt": create_access_token(token_claims),
+        "refresh_token": create_refresh_token(token_claims),
+        "profile": patient.to_dict()
+    }
+
+
+@router.post(
+    "/auth/set-pin",
+    summary="Set or update 4-digit security PIN (requires authenticated JWT)"
+)
+async def set_patient_pin(
+    request: SetPinRequest,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Protected endpoint to update the authenticated patient's 4-digit PIN."""
+    if current_user.get("role") != "patient":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patient authentication required.")
+    if not _is_valid_4_digit_pin(request.pin):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="PIN must be 4 to 6 numeric digits.")
+
+    patient = current_user["entity"]
+    if patient.pin_hash and request.current_pin is not None:
+        if not verify_pin(request.current_pin, patient.pin_hash):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Current PIN is incorrect.")
+
+    patient.pin_hash = hash_pin(request.pin)
+    patient.failed_pin_attempts = 0
+    patient.pin_locked_until = None
+    db.commit()
+    db.refresh(patient)
+
+    user_id = str(patient.patient_id)
+    token_claims = {"sub": user_id, "role": "patient", "name": patient.full_name}
     return {
         "status": "pin_set",
         "user_id": user_id,
         "full_name": patient.full_name,
-        "jwt": access_token,
-        "refresh_token": refresh_token,
+        "jwt": create_access_token(token_claims),
+        "refresh_token": create_refresh_token(token_claims),
         "profile": patient.to_dict()
     }
 
@@ -702,15 +1018,16 @@ async def set_patient_pin(
 @router.post(
     "/auth/pin-login",
     response_model=TokenResponse,
-    summary="Authenticate returning user via 4-digit PIN without requiring SIM OTP"
+    summary="Sign in returning patient via Phone/Email + 4-digit PIN (with brute-force lockout)"
 )
 async def login_with_pin(
     request: PinLoginRequest,
     db: Session = Depends(get_db)
 ):
     """
-    Authenticates a returning user using their 4-digit PIN.
-    Allows instant login on subsequent app launches until the user explicitly logs out.
+    Authenticates a returning patient using Phone Number (or Email) + 4-digit PIN.
+    Enforces brute-force lockout: 5 consecutive wrong attempts lock PIN login for 15 minutes
+    (user can still reset immediately via Forgot PIN Email OTP).
     """
     patient = None
     if request.user_id:
@@ -718,20 +1035,55 @@ async def login_with_pin(
             patient = db.query(Patient).filter(Patient.patient_id == UUID(request.user_id)).first()
         except Exception:
             pass
+    if not patient and request.identifier:
+        patient = _find_patient_by_identifier(db, request.identifier)
     if not patient and request.phone_number:
         patient = _find_patient_by_phone(db, request.phone_number)
+    if not patient and request.email:
+        patient = db.query(Patient).filter(Patient.email_address == request.email.strip().lower()).first()
 
     if not patient:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Account not found. Please log in with your phone number."
+            detail="No account found for this phone number or email. Please Sign Up first."
         )
 
+    now_utc = datetime.now(timezone.utc)
+    if patient.pin_locked_until:
+        locked_until = patient.pin_locked_until
+        if locked_until.tzinfo is None:
+            locked_until = locked_until.replace(tzinfo=timezone.utc)
+        if now_utc < locked_until:
+            mins_left = max(1, int((locked_until - now_utc).total_seconds() // 60) + 1)
+            raise HTTPException(
+                status_code=status.HTTP_423_LOCKED,
+                detail=f"Account temporarily locked due to too many failed PIN attempts. Try again in {mins_left} min or tap 'Forgot PIN?' to reset via Email OTP."
+            )
+        # Lock expired -> reset counter
+        patient.failed_pin_attempts = 0
+        patient.pin_locked_until = None
+
     if not patient.pin_hash or not verify_pin(request.pin, patient.pin_hash):
+        patient.failed_pin_attempts = (patient.failed_pin_attempts or 0) + 1
+        if patient.failed_pin_attempts >= MAX_PIN_ATTEMPTS:
+            patient.pin_locked_until = now_utc + timedelta(minutes=PIN_LOCKOUT_MINUTES)
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_423_LOCKED,
+                detail=f"Too many failed PIN attempts. Account locked for {PIN_LOCKOUT_MINUTES} minutes. Tap 'Forgot PIN?' to reset via Email OTP."
+            )
+        remaining = MAX_PIN_ATTEMPTS - patient.failed_pin_attempts
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect 4-digit PIN. Please try again."
+            detail=f"Incorrect 4-digit PIN. {remaining} attempt{'s' if remaining != 1 else ''} remaining."
         )
+
+    # Successful login -> reset failure counters
+    if patient.failed_pin_attempts or patient.pin_locked_until:
+        patient.failed_pin_attempts = 0
+        patient.pin_locked_until = None
+        db.commit()
 
     user_id = str(patient.patient_id)
     token_claims = {"sub": user_id, "role": "patient", "name": patient.full_name}
