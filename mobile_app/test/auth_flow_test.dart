@@ -49,11 +49,19 @@ void main() {
     expect(find.text('Forgot PIN? Reset via Email OTP'), findsOneWidget);
     expect(find.text('Server IP'), findsNothing);
 
+    // Verify dark-theme TextFields do NOT inherit AppTheme's white fillColor (prevents invisible white-on-white text)
+    for (final tf in tester.widgetList<TextField>(find.byType(TextField))) {
+      expect(tf.decoration?.filled, isFalse);
+    }
+
     // Switch to Sign Up mode
     await tester.tap(find.text('Sign Up'));
     await tester.pumpAndSettle();
     expect(find.text('Create your patient account'), findsOneWidget);
     expect(find.text('Send Email Verification Code →'), findsOneWidget);
+    for (final tf in tester.widgetList<TextField>(find.byType(TextField))) {
+      expect(tf.decoration?.filled, isFalse);
+    }
 
     // Switch back to Sign In and open Forgot PIN
     await tester.tap(find.text('Sign In'));
