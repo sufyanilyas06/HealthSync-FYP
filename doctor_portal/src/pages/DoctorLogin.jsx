@@ -86,27 +86,17 @@ export default function DoctorLogin() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'stretch' }}>
-      {/* Left Brand Showcase Banner */}
-      <div
-        style={{
-          width: '420px',
-          background: 'var(--t900)',
-          padding: '48px 40px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          flexShrink: 0,
-        }}
-      >
+    <div className="login-layout">
+      {/* Left Brand Showcase Banner (collapses neatly into top header on tablet/mobile) */}
+      <div className="login-hero">
         <div style={{ fontSize: '26px', fontWeight: '700', color: '#fff', marginBottom: '6px' }}>
           HealthSync
         </div>
-        <div style={{ fontSize: '14px', color: 'rgba(255,255,255,.55)', marginBottom: '44px' }}>
+        <div style={{ fontSize: '14px', color: 'rgba(255,255,255,.55)', marginBottom: '12px' }}>
           Doctor Portal · Secure Consent-Driven Access
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <div className="login-hero-features" style={{ display: 'flex', flexDirection: 'column', gap: '24px', marginTop: '32px' }}>
           <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
             <div
               style={{
@@ -188,17 +178,7 @@ export default function DoctorLogin() {
       </div>
 
       {/* Right Auth Form */}
-      <div
-        style={{
-          flex: 1,
-          background: 'var(--wh)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '36px 48px',
-          overflowY: 'auto',
-        }}
-      >
+      <div className="login-form-pane">
         <div style={{ width: '100%', maxWidth: '420px' }}>
           {/* Mode Switch Tabs */}
           <div
@@ -344,7 +324,7 @@ export default function DoctorLogin() {
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div className="login-grid-2">
                 <div className="form-group">
                   <label className="form-label">Email Address *</label>
                   <input
@@ -369,7 +349,7 @@ export default function DoctorLogin() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div className="login-grid-2">
                 <div className="form-group">
                   <label className="form-label">Specialization *</label>
                   <select

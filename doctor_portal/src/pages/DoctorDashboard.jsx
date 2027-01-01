@@ -359,7 +359,7 @@ export default function DoctorDashboard() {
                 {formattedCode}
               </div>
 
-              <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
                 <button className="btn bs btn-sm" onClick={refreshPairingQr} disabled={loadingQr}>
                   Rotate QR Now
                 </button>
@@ -428,10 +428,12 @@ export default function DoctorDashboard() {
             onClick={(e) => e.stopPropagation()}
             style={{
               background: '#fff',
-              padding: '32px',
+              padding: '24px 20px',
               borderRadius: '18px',
               maxWidth: '420px',
               width: '92%',
+              maxHeight: '92vh',
+              overflowY: 'auto',
               textAlign: 'center',
               boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
             }}
@@ -439,15 +441,16 @@ export default function DoctorDashboard() {
             <div style={{ fontSize: '18px', fontWeight: '700', color: 'var(--t900)', marginBottom: '4px' }}>
               {doctor.full_name || 'Physician'} · Clinic QR
             </div>
-            <div style={{ fontSize: '12.5px', color: 'var(--n500)', marginBottom: '20px' }}>
+            <div style={{ fontSize: '12.5px', color: 'var(--n500)', marginBottom: '18px' }}>
               {doctor.specialization || 'Specialist'} · {doctor.clinic_name || 'HealthSync Clinic'}
             </div>
 
-            <div style={{ display: 'inline-flex', padding: '20px', background: '#fff', borderRadius: '16px', border: '2px solid var(--t200)', marginBottom: '16px' }}>
+            <div style={{ display: 'inline-flex', padding: '16px', background: '#fff', borderRadius: '16px', border: '2px solid var(--t200)', marginBottom: '16px', maxWidth: '100%' }}>
               {qrData?.qr_payload && (
                 <QRCodeSVG
                   value={qrData.qr_payload}
-                  size={240}
+                  size={210}
+                  style={{ width: '100%', height: 'auto', maxWidth: '210px' }}
                   bgColor="#ffffff"
                   fgColor="#0d3b44"
                   level="M"

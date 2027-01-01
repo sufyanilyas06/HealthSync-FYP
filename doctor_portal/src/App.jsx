@@ -1,6 +1,8 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
+import MobileLaptopNotice from './components/MobileLaptopNotice';
+import { LayoutProvider } from './components/LayoutContext';
 import DoctorDashboard from './pages/DoctorDashboard';
 import ClinicalSummary from './pages/ClinicalSummary';
 import AddRecommendation from './pages/AddRecommendation';
@@ -22,7 +24,12 @@ function AppLayout() {
     if (isDoctorAuthenticated()) {
       return <Navigate to="/dashboard" replace />;
     }
-    return <DoctorLogin />;
+    return (
+      <>
+        <MobileLaptopNotice />
+        <DoctorLogin />
+      </>
+    );
   }
 
   if (!isDoctorAuthenticated()) {
@@ -30,46 +37,49 @@ function AppLayout() {
   }
 
   return (
-    <div className="shell">
-      <Sidebar />
-      <main className="main">
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <DoctorDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/dashboard"
-            element={
-              <ProtectedRoute>
-                <DoctorDashboard />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/summary/:id"
-            element={
-              <ProtectedRoute>
-                <ClinicalSummary />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/recommendations/:id"
-            element={
-              <ProtectedRoute>
-                <AddRecommendation />
-              </ProtectedRoute>
-            }
-          />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </main>
-    </div>
+    <LayoutProvider>
+      <MobileLaptopNotice />
+      <div className="shell">
+        <Sidebar />
+        <main className="main">
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <DoctorDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute>
+                  <DoctorDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/summary/:id"
+              element={
+                <ProtectedRoute>
+                  <ClinicalSummary />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recommendations/:id"
+              element={
+                <ProtectedRoute>
+                  <AddRecommendation />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Routes>
+        </main>
+      </div>
+    </LayoutProvider>
   );
 }
 

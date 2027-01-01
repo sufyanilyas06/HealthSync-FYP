@@ -624,9 +624,352 @@ body {
   border-radius: 10px;
 }
 
+/* ── Mobile / Tablet Responsive Overrides & Components ── */
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+.tb-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tb-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-search {
+  position: relative;
+  width: 240px;
+}
+
+.mobile-menu-btn {
+  display: none;
+  flex-shrink: 0;
+}
+
+.sidebar-close-btn {
+  display: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 59, 68, 0.55);
+  backdrop-filter: blur(2px);
+  z-index: 95;
+}
+
+/* Responsive Login Page */
+.login-layout {
+  min-height: 100vh;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+}
+
+.login-hero {
+  width: 420px;
+  background: var(--t900);
+  padding: 48px 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.login-form-pane {
+  flex: 1;
+  background: var(--wh);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 48px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.login-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* Responsive Recommendation Type Grid */
+.rec-type-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+/* Horizontal scroll wrapper for clinical tables on narrow screens */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-scroll .data-table {
+  min-width: 460px;
+}
+
+/* Summary patient header right meta */
+.summary-meta {
+  text-align: right;
+  min-width: 170px;
+}
+
+/* Small-screen Laptop Recommendation Modal */
+.mobile-alert-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 59, 68, 0.72);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 2000;
+}
+
+.mobile-alert-card {
+  background: #ffffff;
+  border-radius: 18px;
+  max-width: 390px;
+  width: 100%;
+  padding: 26px 22px 22px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--t200);
+}
+
+.mobile-alert-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  background: var(--t50);
+  color: var(--t700);
+  border: 1px solid var(--t200);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-alert-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--n900);
+  margin-bottom: 8px;
+  line-height: 1.3;
+}
+
+.mobile-alert-body {
+  font-size: 13px;
+  color: var(--n600);
+  line-height: 1.6;
+  margin-bottom: 20px;
+}
+
+.mobile-alert-btn {
+  width: 100%;
+  height: 44px;
+  font-weight: 600;
+}
+
+/* Tablet breakpoint (<= 960px): collapsible sidebar drawer */
+@media (max-width: 960px) {
+  .nav-left {
+    transform: translateX(-100%);
+    transition: transform 0.24s ease;
+    width: 260px;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.25);
+  }
+
+  .nav-left.open {
+    transform: translateX(0);
+  }
+
+  .main {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .sidebar-close-btn {
+    display: inline-flex;
+  }
+
+  .topbar {
+    padding: 10px 16px;
+    height: auto;
+    min-height: 58px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .page-content {
+    padding: 18px 16px;
+    gap: 16px;
+  }
+
+  .g3 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .login-layout {
+    flex-direction: column;
+  }
+
+  .login-hero {
+    width: 100%;
+    padding: 28px 24px;
+  }
+
+  .login-hero-features {
+    display: none !important;
+  }
+
+  .login-form-pane {
+    padding: 28px 20px 40px;
+  }
+
+  .rec-type-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* Mobile breakpoint (<= 640px) */
+@media (max-width: 640px) {
+  .tb-right {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .topbar-search {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .page-content {
+    padding: 14px 12px;
+    gap: 14px;
+  }
+
+  .card {
+    padding: 14px 14px;
+  }
+
+  .stat-card {
+    padding: 14px 14px;
+  }
+
+  .stat-val {
+    font-size: 22px;
+  }
+
+  .g4 {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .g3 {
+    grid-template-columns: 1fr;
+  }
+
+  .login-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .rec-type-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .pat-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .pat-row .btn {
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .act-item {
+    flex-wrap: wrap;
+  }
+
+  .summary-meta {
+    text-align: left;
+    width: 100%;
+    min-width: 0;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .sp-name {
+    width: 82px;
+    font-size: 11.5px;
+  }
+
+  .sp-val {
+    width: 58px;
+    font-size: 11.5px;
+  }
+
+  .fb {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .form-actions-row {
+    flex-direction: column-reverse;
+  }
+
+  .form-actions-row .btn {
+    width: 100%;
+  }
+}
+
+/* Extra-small phones (<= 380px) */
+@media (max-width: 380px) {
+  .g4 {
+    grid-template-columns: 1fr;
+  }
+
+  .rec-type-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── Print Media Optimization ── */
 @media print {
-  .nav-left, .topbar, .btn {
+  .nav-left, .topbar, .btn, .mobile-alert-backdrop {
     display: none !important;
   }
   .main {

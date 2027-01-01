@@ -273,14 +273,7 @@ export default function AddRecommendation() {
               </div>
             </div>
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(5, 1fr)',
-                gap: '8px',
-                marginBottom: '20px',
-              }}
-            >
+            <div className="rec-type-grid">
               {recTypes.map((type) => {
                 const isActive = recType === type;
                 return (
@@ -428,7 +421,7 @@ export default function AddRecommendation() {
               </label>
             </div>
 
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+            <div className="form-actions-row" style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
               <button
                 type="button"
                 className="btn bs"

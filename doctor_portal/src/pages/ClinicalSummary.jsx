@@ -193,7 +193,7 @@ export default function ClinicalSummary() {
               </div>
             </div>
 
-            <div style={{ textAlign: 'right', minWidth: '170px' }}>
+            <div className="summary-meta">
               <div style={{ fontSize: '11px', color: 'rgba(255,255,255,.55)' }}>Consented Access</div>
               <div style={{ fontSize: '13px', color: '#86efac', fontWeight: '600', fontFamily: 'var(--m)' }}>
                 ⏱ {formatRemaining(remainingSeconds)}
@@ -351,30 +351,32 @@ export default function ClinicalSummary() {
                 This patient has not uploaded any verified laboratory reports yet.
               </div>
             ) : (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Lab</th>
-                    <th>Type</th>
-                    <th>Flags</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reports.map((r, i) => (
-                    <tr key={r.report_id || i}>
-                      <td>{r.upload_date || 'Recent'}</td>
-                      <td>{r.lab_name || 'Diagnostic Lab'}</td>
-                      <td style={{ fontWeight: '500' }}>{r.report_type || 'Lab Panel'}</td>
-                      <td>
-                        <span className={`badge ${r.abnormal_count > 0 ? (r.abnormal_count >= 2 ? 'ba' : 'bb') : 'bn'}`}>
-                          {r.abnormal_count} {r.abnormal_count === 1 ? 'flag' : 'flags'}
-                        </span>
-                      </td>
+              <div className="table-scroll">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Lab</th>
+                      <th>Type</th>
+                      <th>Flags</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {reports.map((r, i) => (
+                      <tr key={r.report_id || i}>
+                        <td>{r.upload_date || 'Recent'}</td>
+                        <td>{r.lab_name || 'Diagnostic Lab'}</td>
+                        <td style={{ fontWeight: '500' }}>{r.report_type || 'Lab Panel'}</td>
+                        <td>
+                          <span className={`badge ${r.abnormal_count > 0 ? (r.abnormal_count >= 2 ? 'ba' : 'bb') : 'bn'}`}>
+                            {r.abnormal_count} {r.abnormal_count === 1 ? 'flag' : 'flags'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>
@@ -443,9 +445,9 @@ export default function ClinicalSummary() {
                       >
                         {isHigh ? '!' : 'R'}
                       </div>
-                      <div style={{ flex: 1 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="tl-date">
-                          {createdStr} · {rec.doctor_name} · {(rec.urgency_level || 'Medium').toUpperCase()}
+                          {createdStr} · {rec.doctor_name} · {rec.rec_type || 'Follow-up Test'} · {(rec.urgency_level || 'Medium').toUpperCase()}
                         </div>
                         <div className="tl-title" style={{ fontSize: '13px', lineHeight: '1.5' }}>
                           {rec.clinical_notes}
