@@ -119,24 +119,51 @@ async def upload_lab_report(
     extraction_engine = analysis.get("extraction_engine") or "tesseract_strict"
     overall_confidence = float(analysis.get("overall_confidence") or 0.90)
 
-    # Cross-check extracted biomarkers against canonical MedicalReference ranges
+    # Cross-check extracted biomarkers against report's OWN printed reference range first,
+    # falling back to canonical MedicalReference only when printed range is absent or units match
+    # (prevents unit mismatches like Platelets 125 x10^9/L vs 150000-450000 /mcL).
     refs = {r.marker_name.lower(): r for r in db.query(MedicalReference).all()}
     for item in candidate_biomarkers:
-        ref = refs.get(item.marker_name.lower().strip())
-        if ref:
-            min_v = float(ref.min_value)
-            max_v = float(ref.max_value)
-            if not item.reference_range:
-                item.reference_range = f"{min_v:g} - {max_v:g}"
-            val = float(item.extracted_value)
-            if val < min_v:
-                item.risk_flag = "low"
-            elif val > max_v * 1.8:
-                item.risk_flag = "critical"
-            elif val > max_v:
-                item.risk_flag = "high"
-            else:
-                item.risk_flag = "normal"
+        val = float(item.extracted_value)
+        used_printed_range = False
+        if item.reference_range:
+            try:
+                parts = [p.strip() for p in item.reference_range.replace("–", "-").split("-")]
+                if len(parts) == 2:
+                    p_min = float(parts[0])
+                    p_max = float(parts[1])
+                    if p_max > p_min:
+                        if val < p_min:
+                            item.risk_flag = "low"
+                        elif val > p_max * 1.8:
+                            item.risk_flag = "critical"
+                        elif val > p_max:
+                            item.risk_flag = "high"
+                        else:
+                            item.risk_flag = "normal"
+                        used_printed_range = True
+            except Exception:
+                pass
+
+        if not used_printed_range:
+            ref = refs.get(item.marker_name.lower().strip())
+            if ref:
+                ref_unit = (ref.standard_unit or "").strip().lower()
+                item_unit = (item.unit or "").strip().lower()
+                units_compatible = (not ref_unit) or (not item_unit) or (ref_unit == item_unit)
+                if units_compatible:
+                    min_v = float(ref.min_value)
+                    max_v = float(ref.max_value)
+                    if not item.reference_range:
+                        item.reference_range = f"{min_v:g} - {max_v:g}"
+                    if val < min_v:
+                        item.risk_flag = "low"
+                    elif val > max_v * 1.8:
+                        item.risk_flag = "critical"
+                    elif val > max_v:
+                        item.risk_flag = "high"
+                    else:
+                        item.risk_flag = "normal"
 
     # 5. Save verified lab scan image to disk
     report_uuid = uuid.uuid4()

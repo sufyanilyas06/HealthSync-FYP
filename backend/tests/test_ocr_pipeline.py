@@ -379,3 +379,64 @@ def test_non_lab_report_image_strictly_rejected_no_fake_values():
     assert len(parsed["biomarkers"]) == 1
     assert parsed["biomarkers"][0].marker_name == "Hemoglobin"
     assert parsed["biomarkers"][0].extracted_value == 14.1
+
+
+def test_chughtai_lab_cbc_tabular_parser_all_12_biomarkers():
+    """
+    Regression test for real Chughtai Lab CBC layout:
+      Columns: [Test | Normal Value | Unit | Observed Result]
+      Tight 17px row spacing (like 739x501 screenshots) and split OCR tokens.
+    Ensures observed values are NEVER confused with normal ranges or unit exponents (x10^12/l).
+    """
+    from app.services.ocr_service import parse_tabular_ocr_boxes
+
+    def mk_row(y: float, tokens: list):
+        boxes = []
+        x = 40.0
+        for t in tokens:
+            w = max(12.0, len(t) * 6.5)
+            boxes.append([[[x, y], [x + w, y], [x + w, y + 9.0], [x, y + 9.0]], (t, 0.92)])
+            x += w + 18.0
+        return boxes
+
+    rows_spec = [
+        ["Test", "Normal", "Value", "Unit", "44010-26-08"],
+        ["Hb", "11.5", "-", "16", "g/dl", "11.9"],
+        ["Total", "RBC", "4", "-", "6", "x10^12/l", "3.9"],
+        ["HCT", "36", "-", "46", "%", "36"],
+        ["MCV", "75", "-", "95", "fl", "93"],
+        ["MCH", "26", "-", "32", "pg", "31"],
+        ["MCHC", "30", "-", "35", "g/dl", "33"],
+        ["Platelet", "Count", "150", "-", "400", "x10^9/l", "125"],
+        ["WBC", "Count", "(TLC)", "4", "-", "11", "x10^9/l", "6.3"],
+        ["Neutrophils", "40", "-", "75", "%", "49"],
+        ["Lymphocytes", "20", "-", "50", "%", "43"],
+        ["Monocytes", "02", "-", "10", "%", "06"],
+        ["Eosinophils", "01", "-", "06", "%", "02"],
+    ]
+
+    ocr_boxes = []
+    for i, toks in enumerate(rows_spec):
+        ocr_boxes.extend(mk_row(220.0 + i * 17.0, toks))
+
+    items = parse_tabular_ocr_boxes(ocr_boxes)
+    by_name = {it.marker_name: it for it in items}
+
+    assert len(items) == 12, f"Expected 12 CBC biomarkers, got {len(items)}: {list(by_name.keys())}"
+    assert by_name["Hemoglobin"].extracted_value == 11.9
+    assert by_name["Hemoglobin"].risk_flag == "normal"
+    assert by_name["Red Blood Cell (RBC) Count"].extracted_value == 3.9
+    assert by_name["Red Blood Cell (RBC) Count"].risk_flag == "low"
+    assert by_name["Hematocrit (PCV)"].extracted_value == 36.0
+    assert by_name["MCV"].extracted_value == 93.0
+    assert by_name["MCH"].extracted_value == 31.0
+    assert by_name["MCHC"].extracted_value == 33.0
+    assert by_name["Platelets"].extracted_value == 125.0
+    assert by_name["Platelets"].risk_flag == "low"
+    assert by_name["Total Leukocyte Count (TLC)"].extracted_value == 6.3
+    assert by_name["Total Leukocyte Count (TLC)"].risk_flag == "normal"
+    assert by_name["Neutrophils"].extracted_value == 49.0
+    assert by_name["Lymphocytes"].extracted_value == 43.0
+    assert by_name["Monocytes"].extracted_value == 6.0
+    assert by_name["Eosinophils"].extracted_value == 2.0
+

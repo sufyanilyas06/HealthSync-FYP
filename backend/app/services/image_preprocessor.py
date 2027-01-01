@@ -21,8 +21,8 @@ except ImportError:
 def check_image_legibility(
     image: np.ndarray,
     blur_threshold: float = 85.0,
-    min_width: int = 500,
-    min_height: int = 500
+    min_width: int = 320,
+    min_height: int = 320
 ) -> Tuple[bool, float, str]:
     """
     Evaluates image quality against diagnostic legibility criteria.
@@ -141,6 +141,36 @@ def preprocess_for_ocr(image: np.ndarray) -> np.ndarray:
     deskewed, _ = deskew_image(enhanced)
 
     return deskewed
+
+
+def prepare_upscaled_ocr_image(image: np.ndarray, target_max_dim: int = 2200) -> np.ndarray:
+    """
+    Produces a crisp, upscaled grayscale image WITHOUT Gaussian smoothing or aggressive CLAHE.
+    Ideal for digital lab screenshots, WhatsApp-compressed reports, and small-font tables
+    (e.g. Chughtai Lab 739x501 scans where text height is only ~9px before upscaling).
+    """
+    if not OPENCV_AVAILABLE or image is None:
+        return image
+
+    if len(image.shape) == 3:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    else:
+        gray = image.copy()
+
+    h, w = gray.shape[:2]
+    longest = max(h, w)
+    if longest > 0 and longest < target_max_dim:
+        scale = min(3.0, float(target_max_dim) / float(longest))
+        gray = cv2.resize(
+            gray,
+            (int(round(w * scale)), int(round(h * scale))),
+            interpolation=cv2.INTER_CUBIC,
+        )
+
+    # Light unsharp mask to sharpen thin table digits without amplifying background noise
+    soft = cv2.GaussianBlur(gray, (0, 0), 1.0)
+    sharpened = cv2.addWeighted(gray, 1.45, soft, -0.45, 0)
+    return sharpened
 
 
 def load_image_from_bytes(image_bytes: bytes) -> np.ndarray:
