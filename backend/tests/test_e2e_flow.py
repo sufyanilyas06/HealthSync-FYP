@@ -39,11 +39,27 @@ def get_sample_report_image() -> str:
     raise FileNotFoundError("Synthetic test report images not found in data_generator/output_reports.")
 
 
-def test_complete_e2e_patient_doctor_lifecycle():
+def test_complete_e2e_patient_doctor_lifecycle(monkeypatch):
     """
     Executes the full 7-step clinical workflow sequentially, verifying data integrity
     and strict compliance across all system boundaries.
     """
+    from app.services import ocr_service
+    monkeypatch.setattr(
+        ocr_service,
+        "_extract_with_gemini_vision",
+        lambda _img: ocr_service._normalize_gemini_response({
+            "is_lab_report": True,
+            "detected_document_type": "diagnostic laboratory report",
+            "lab_name": "Aga Khan University Hospital Laboratory",
+            "report_type": "Blood Test",
+            "biomarkers": [
+                {"marker_name": "Fasting Glucose", "extracted_value": 168.0, "unit": "mg/dL", "reference_range": "70 - 100", "risk_flag": "high", "confidence_score": 0.95},
+                {"marker_name": "HbA1c", "extracted_value": 8.4, "unit": "%", "reference_range": "4.0 - 5.6", "risk_flag": "high", "confidence_score": 0.96},
+                {"marker_name": "Serum Creatinine", "extracted_value": 1.6, "unit": "mg/dL", "reference_range": "0.6 - 1.2", "risk_flag": "high", "confidence_score": 0.94},
+            ],
+        }),
+    )
     print("\n=======================================================")
     print("[START] HEALTHSYNC END-TO-END CLINICAL LIFECYCLE TEST")
     print("=======================================================")

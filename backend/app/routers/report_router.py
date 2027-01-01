@@ -29,7 +29,7 @@ from app.services.image_preprocessor import (
     check_image_legibility,
     load_image_from_bytes
 )
-from app.services.ocr_service import extract_biomarkers_from_image
+from app.services.ocr_service import analyze_lab_report_image, NotALabReportError
 
 router = APIRouter(prefix="/api", tags=["Report Ingestion & Verification (HITL)"])
 
@@ -99,40 +99,82 @@ async def upload_lab_report(
             }
         )
 
-    # 4. Save image scan to disk
+    # 4. Hybrid Vision AI + Strict OCR Lab Report Gate (BEFORE saving to disk/DB!)
+    # Rejects selfies, random objects, receipts, CNICs, and unreadable images cleanly with 422.
+    try:
+        analysis = analyze_lab_report_image(img_cv)
+    except NotALabReportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "error": "NotALabReport",
+                "detected_type": exc.detected_type,
+                "message": exc.message,
+            }
+        ) from exc
+
+    candidate_biomarkers = analysis["biomarkers"]
+    detected_lab_name = analysis.get("lab_name") or "Diagnostic Laboratory"
+    detected_report_type = analysis.get("report_type") or "Blood Test"
+    extraction_engine = analysis.get("extraction_engine") or "tesseract_strict"
+    overall_confidence = float(analysis.get("overall_confidence") or 0.90)
+
+    # Cross-check extracted biomarkers against canonical MedicalReference ranges
+    refs = {r.marker_name.lower(): r for r in db.query(MedicalReference).all()}
+    for item in candidate_biomarkers:
+        ref = refs.get(item.marker_name.lower().strip())
+        if ref:
+            min_v = float(ref.min_value)
+            max_v = float(ref.max_value)
+            if not item.reference_range:
+                item.reference_range = f"{min_v:g} - {max_v:g}"
+            val = float(item.extracted_value)
+            if val < min_v:
+                item.risk_flag = "low"
+            elif val > max_v * 1.8:
+                item.risk_flag = "critical"
+            elif val > max_v:
+                item.risk_flag = "high"
+            else:
+                item.risk_flag = "normal"
+
+    # 5. Save verified lab scan image to disk
     report_uuid = uuid.uuid4()
     file_ext = os.path.splitext(file.filename)[1] if file.filename else ".png"
     if not file_ext:
         file_ext = ".png"
     saved_filename = f"{patient_id}_{report_uuid.hex[:8]}{file_ext}"
     saved_filepath = os.path.join(UPLOAD_DIR, saved_filename)
-    
+
     with open(saved_filepath, "wb") as f:
         f.write(image_bytes)
 
     image_url = f"/api/reports/images/{saved_filename}"
 
-    # 5. Persist pending Lab_Report record
+    # 6. Persist pending Lab_Report record (HITL: 0 BiomarkerRecords committed yet!)
     new_report = LabReport(
         report_id=report_uuid,
         patient_id=patient_id,
         image_url=image_url,
-        verification_status="pending"
+        verification_status="pending",
+        lab_name=detected_lab_name,
+        report_type=detected_report_type,
     )
     db.add(new_report)
     db.commit()
     db.refresh(new_report)
 
-    # 6. Run PaddleOCR & Tabular parsing
-    candidate_biomarkers, avg_conf = extract_biomarkers_from_image(img_cv)
-
-    # 7. Deliver to client ValidationUI without saving to BiomarkerRecord (HITL)
+    # 7. Deliver real extracted candidates to client ValidationUI without committing BiomarkerRecords
     return ReportUploadResponse(
         report_id=str(new_report.report_id),
         patient_id=str(patient_id),
         image_url=image_url,
         extracted_biomarkers=candidate_biomarkers,
         blur_score=blur_score,
+        lab_name=detected_lab_name,
+        report_type=detected_report_type,
+        extraction_engine=extraction_engine,
+        overall_confidence=overall_confidence,
         status="pending_verification",
         disclaimer=(
             "Review and verify extracted biomarker values below. "

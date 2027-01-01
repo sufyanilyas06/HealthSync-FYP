@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:image_picker/image_picker.dart';
@@ -224,26 +225,28 @@ class _CameraScanScreenState extends State<CameraScanScreen>
     if (!mounted) return;
     setState(() => _isProcessing = true);
 
-    final targetPatientId = widget.patientId ??
-        await ApiClient.instance.getUserId() ??
-        '11111111-1111-1111-1111-111111111111';
+    final existingId = widget.patientId ?? await ApiClient.instance.getUserId();
+    if (existingId == null || existingId.isEmpty || existingId.startsWith('local_')) {
+      await ApiClient.instance.ensureCloudSession();
+    }
+    final targetPatientId = widget.patientId ?? await ApiClient.instance.getUserId() ?? '';
 
     try {
-      // 1. Upload scan to FastAPI backend
+      // 1. Upload scan to FastAPI backend (Hybrid Vision AI + Strict OCR Gate)
       final response = await ApiClient.instance.uploadReportImage(
         filePath: imageFile.path,
         patientId: targetPatientId,
       );
 
       if (response.statusCode == 200 && response.data != null) {
-        final data = response.data;
+        final data = Map<String, dynamic>.from(response.data as Map);
         final rawExtracted = data['extracted_biomarkers'] as List<dynamic>? ?? [];
-        final biomarkers = rawExtracted.map((item) {
+        final biomarkers = rawExtracted.whereType<Map>().map((item) {
           return {
             'marker_name': item['marker_name'] ?? 'Biomarker',
             'extracted_value': item['extracted_value'] ?? 0.0,
             'unit': item['unit'] ?? 'mg/dL',
-            'confidence': (item['confidence_score'] ?? 0.9).toDouble(),
+            'confidence': ((item['confidence_score'] ?? 0.9) as num).toDouble(),
             'reference_range': item['reference_range'] ?? 'Normal',
             'risk_flag': item['risk_flag'] ?? 'normal',
           };
@@ -252,16 +255,26 @@ class _CameraScanScreenState extends State<CameraScanScreen>
         if (!mounted) return;
         setState(() => _isProcessing = false);
 
+        if (biomarkers.isEmpty) {
+          _showScanRejectedDialog(
+            title: 'No Lab Values Detected',
+            message:
+                'No readable diagnostic biomarker values were found in this photo. Please retake a clear photo of a medical lab report.',
+            isWarning: false,
+          );
+          return;
+        }
+
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
             builder: (_) => OcrVerifyScreen(
               patientId: targetPatientId,
-              reportId: data['report_id'] ?? 'rep_${DateTime.now().millisecondsSinceEpoch}',
-              candidateBiomarkers: biomarkers.isNotEmpty ? biomarkers : _getFallbackBiomarkers(),
-              overallConfidence: biomarkers.isNotEmpty ? 0.92 : 0.85,
-              labName: 'Diagnostic Laboratory Scan',
-              reportType: 'Blood Sugar & Lipid Panel',
+              reportId: data['report_id']?.toString() ?? 'rep_${DateTime.now().millisecondsSinceEpoch}',
+              candidateBiomarkers: biomarkers,
+              overallConfidence: ((data['overall_confidence'] ?? 0.92) as num).toDouble(),
+              labName: data['lab_name']?.toString() ?? 'Diagnostic Laboratory',
+              reportType: data['report_type']?.toString() ?? 'Blood Test',
               imagePath: imageFile.path,
             ),
           ),
@@ -271,93 +284,110 @@ class _CameraScanScreenState extends State<CameraScanScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _isProcessing = false);
-
-      final errStr = e.toString();
-      if (errStr.contains('QualityGateFailed') || errStr.contains('blur')) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            backgroundColor: AppColors.w500,
-            content: Text('Report image is blurry. Please hold steady in good light and retry.'),
-          ),
-        );
-        return;
-      }
-
-      // Offline / server unreachable fallback
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppColors.t600,
-          content: Text('Offline mode: image scanned. Proceeding to HITL review.'),
-        ),
-      );
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => OcrVerifyScreen(
-            patientId: targetPatientId,
-            reportId: 'rep_${DateTime.now().millisecondsSinceEpoch}',
-            candidateBiomarkers: _getFallbackBiomarkers(),
-            overallConfidence: 0.85,
-            labName: 'Aga Khan Diagnostic Laboratories',
-            reportType: 'Blood Sugar & Lipid Panel',
-          ),
-        ),
-      );
+      _handleScanException(e);
     }
   }
 
-  List<Map<String, dynamic>> _getFallbackBiomarkers() {
-    return [
-      {
-        'marker_name': 'Glucose (Fasting)',
-        'extracted_value': 168.0,
-        'unit': 'mg/dL',
-        'confidence': 0.94,
-        'reference_range': '70–100',
-        'risk_flag': 'high',
-      },
-      {
-        'marker_name': 'HbA1c',
-        'extracted_value': 8.4,
-        'unit': '%',
-        'confidence': 0.92,
-        'reference_range': '<5.7',
-        'risk_flag': 'high',
-      },
-      {
-        'marker_name': 'Total Cholesterol',
-        'extracted_value': 198.0,
-        'unit': 'mg/dL',
-        'confidence': 0.88,
-        'reference_range': '<200',
-        'risk_flag': 'borderline',
-      },
-      {
-        'marker_name': 'HDL Cholesterol',
-        'extracted_value': 48.0,
-        'unit': 'mg/dL',
-        'confidence': 0.89,
-        'reference_range': '>40',
-        'risk_flag': 'normal',
-      },
-      {
-        'marker_name': 'LDL Cholesterol',
-        'extracted_value': 156.0,
-        'unit': 'mg/dL',
-        'confidence': 0.62,
-        'reference_range': '<100',
-        'risk_flag': 'low_confidence',
-      },
-      {
-        'marker_name': 'Triglycerides',
-        'extracted_value': 180.0,
-        'unit': 'mg/dL',
-        'confidence': 0.91,
-        'reference_range': '<150',
-        'risk_flag': 'high',
-      },
-    ];
+  void _handleScanException(Object error) {
+    String title = 'Unable to Scan Report';
+    String message = 'Please check your internet connection and retake a clear photo of your lab report.';
+    bool isWarning = false;
+
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      final data = error.response?.data;
+      final detail = data is Map ? data['detail'] : null;
+
+      if (detail is Map) {
+        final errCode = detail['error']?.toString() ?? '';
+        final serverMsg = detail['message']?.toString();
+        if (errCode == 'NotALabReport' || status == 422) {
+          title = 'Not a Valid Lab Report';
+          message = serverMsg ??
+              'This photo does not appear to be a medical lab report. Please capture an actual laboratory test report.';
+        } else if (errCode == 'QualityGateFailed') {
+          title = 'Photo Too Blurry';
+          message = serverMsg ??
+              'Report photo is blurry or low contrast. Hold steady in good lighting and retake.';
+          isWarning = true;
+        } else if (serverMsg != null && serverMsg.isNotEmpty) {
+          message = serverMsg;
+        }
+      } else if (detail is String && detail.isNotEmpty) {
+        if (status == 422) title = 'Not a Valid Lab Report';
+        message = detail;
+      } else if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        title = 'Scanner Waking Up';
+        message = 'The AI report scanner took too long to respond. Please wait a few seconds and retry.';
+        isWarning = true;
+      } else if (error.type == DioExceptionType.connectionError) {
+        title = 'No Internet Connection';
+        message = 'An active internet connection is required to scan and validate lab reports.';
+        isWarning = true;
+      }
+    }
+
+    _showScanRejectedDialog(title: title, message: message, isWarning: isWarning);
+  }
+
+  void _showScanRejectedDialog({
+    required String title,
+    required String message,
+    required bool isWarning,
+  }) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isWarning ? AppColors.w100 : AppColors.e100,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                isWarning ? Icons.blur_on_rounded : Icons.error_outline_rounded,
+                color: isWarning ? AppColors.w700 : AppColors.e700,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: GoogleFonts.dmSans(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.n900,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          message,
+          style: GoogleFonts.dmSans(
+            fontSize: 13,
+            color: AppColors.n700,
+            height: 1.5,
+          ),
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.t600,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Retake Photo', style: GoogleFonts.dmSans(fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override

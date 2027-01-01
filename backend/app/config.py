@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     ALLOW_DEV_OTP_FALLBACK: bool = Field(
         default=os.getenv("ALLOW_DEV_OTP_FALLBACK", "false").lower() == "true"
     )
+
+    # Multimodal Vision AI for Lab Report Classification & Extraction (Google Gemini Free Tier)
+    GEMINI_API_KEY: str = Field(default=os.getenv("GEMINI_API_KEY", ""))
+    GEMINI_MODEL: str = Field(default=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
     
     # CORS Configuration
     CORS_ORIGINS: List[str] = [

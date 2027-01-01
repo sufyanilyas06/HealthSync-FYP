@@ -59,6 +59,10 @@ class ReportUploadResponse(BaseModel):
         description="Candidate biomarkers awaiting human confirmation"
     )
     blur_score: float = Field(..., description="Laplacian variance quality metric")
+    lab_name: Optional[str] = Field(default="Diagnostic Laboratory", description="Detected laboratory or hospital name")
+    report_type: Optional[str] = Field(default="Blood Test", description="Detected diagnostic panel category")
+    extraction_engine: str = Field(default="gemini_vision", description="AI/OCR engine used for extraction")
+    overall_confidence: float = Field(default=0.90, description="Average extraction confidence score")
     status: str = Field(default="pending_verification", description="Current report state")
     disclaimer: str = Field(
         default="Review all values carefully against the original report. Data is only saved upon your explicit confirmation.",

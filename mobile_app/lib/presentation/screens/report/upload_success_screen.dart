@@ -73,18 +73,11 @@ class UploadSuccessScreen extends StatelessWidget {
                 const SizedBox(height: 24),
 
                 // Summary Highlights Card (.mc)
-                CustomCard(
-                  title: 'Summary',
-                  child: Column(
-                    children: (savedBiomarkers.isNotEmpty
-                            ? savedBiomarkers.take(4).toList()
-                            : [
-                                {'name': 'Glucose (Fasting)', 'val': '168 mg/dL', 'flag': 'high'},
-                                {'name': 'HbA1c', 'val': '8.4%', 'flag': 'high'},
-                                {'name': 'Total Cholesterol', 'val': '198 mg/dL', 'flag': 'borderline'},
-                                {'name': 'HDL Cholesterol', 'val': '48 mg/dL', 'flag': 'normal'},
-                              ])
-                        .map((b) {
+                if (savedBiomarkers.isNotEmpty)
+                  CustomCard(
+                    title: 'Summary',
+                    child: Column(
+                      children: savedBiomarkers.take(6).map((b) {
                       final name = b['marker_name'] ?? b['name'];
                       final val = '${b['extracted_value'] ?? ''} ${b['unit'] ?? ''}'.trim();
                       final displayVal = val.isNotEmpty ? val : (b['val'] ?? '');

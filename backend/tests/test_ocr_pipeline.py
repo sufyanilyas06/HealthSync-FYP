@@ -25,11 +25,29 @@ from app.services.image_preprocessor import (
     deskew_image,
     preprocess_for_ocr
 )
-from app.services.ocr_service import extract_biomarkers_from_image
+from app.services import ocr_service
+from app.services.ocr_service import extract_biomarkers_from_image, _normalize_gemini_response, NotALabReportError
 from database.connection import SessionLocal
 from database.models import Patient, LabReport, BiomarkerRecord
 
 client = TestClient(app)
+
+
+def _mock_gemini_valid_report(_img_cv):
+    """Simulates Gemini Vision structured output for our synthetic Pakistani lab report in offline CI/dev."""
+    return _normalize_gemini_response({
+        "is_lab_report": True,
+        "detected_document_type": "diagnostic laboratory report",
+        "rejection_reason": "",
+        "lab_name": "Aga Khan University Hospital Laboratory",
+        "report_type": "Blood Test",
+        "biomarkers": [
+            {"marker_name": "HbA1c", "extracted_value": 7.8, "unit": "%", "reference_range": "4.0 - 5.6", "risk_flag": "high", "confidence_score": 0.96},
+            {"marker_name": "Serum Creatinine", "extracted_value": 1.6, "unit": "mg/dL", "reference_range": "0.6 - 1.2", "risk_flag": "high", "confidence_score": 0.94},
+            {"marker_name": "Hemoglobin", "extracted_value": 11.2, "unit": "g/dL", "reference_range": "12.0 - 16.5", "risk_flag": "low", "confidence_score": 0.93},
+            {"marker_name": "Fasting Blood Sugar (FBS)", "extracted_value": 168.0, "unit": "mg/dL", "reference_range": "70 - 100", "risk_flag": "high", "confidence_score": 0.95},
+        ],
+    })
 
 REPORTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data_generator", "output_reports"))
 
@@ -110,14 +128,13 @@ def test_image_preprocessing_filters():
     assert enhanced.dtype == np.uint8
 
 
-def test_tc05_candidate_biomarker_extraction_and_cer():
+def test_tc05_candidate_biomarker_extraction_and_cer(monkeypatch):
     """
     TC-05: Submit standard diagnostic report ->
     Candidate biomarkers extracted with test names, numerical values, units, and CER < 15%.
     """
-    import cv2
+    monkeypatch.setattr(ocr_service, "_extract_with_gemini_vision", _mock_gemini_valid_report)
     img_path = get_sample_report_path()
-    img = cv2.imread(img_path)
 
     candidates, avg_conf = extract_biomarkers_from_image(img_path)
     assert len(candidates) >= 2
@@ -161,12 +178,13 @@ def test_tc05_candidate_biomarker_extraction_and_cer():
     assert cer < 0.15  # Target: CER < 15% (SDS Phase II Quality Goal)
 
 
-def test_upload_endpoint_hitl_no_auto_commit():
+def test_upload_endpoint_hitl_no_auto_commit(monkeypatch):
     """
     US-06 & NFR-C-01:
     POST /api/reports/upload must return candidate biomarkers to the frontend,
     but MUST NOT automatically commit them to the Biomarker_Record database table.
     """
+    monkeypatch.setattr(ocr_service, "_extract_with_gemini_vision", _mock_gemini_valid_report)
     patient_id = create_test_patient_in_db()
     headers = {"Authorization": f"Bearer {create_access_token({'sub': patient_id, 'role': 'patient'})}"}
     img_path = get_sample_report_path()
@@ -202,12 +220,13 @@ def test_upload_endpoint_hitl_no_auto_commit():
         db.close()
 
 
-def test_tc06_verify_and_commit_endpoint():
+def test_tc06_verify_and_commit_endpoint(monkeypatch):
     """
     TC-06 & US-07:
     Edit/Confirm extracted values in ValidationUI ->
     PUT /api/reports/{id}/verify commits verified values transactionally and marks status 'verified'.
     """
+    monkeypatch.setattr(ocr_service, "_extract_with_gemini_vision", _mock_gemini_valid_report)
     patient_id = create_test_patient_in_db()
     headers = {"Authorization": f"Bearer {create_access_token({'sub': patient_id, 'role': 'patient'})}"}
     img_path = get_sample_report_path()
@@ -272,8 +291,9 @@ def test_tc06_verify_and_commit_endpoint():
         db.close()
 
 
-def test_verify_without_confirm_rejected():
+def test_verify_without_confirm_rejected(monkeypatch):
     """Verifies that submitting verify request with confirm=False is rejected with 400 Bad Request."""
+    monkeypatch.setattr(ocr_service, "_extract_with_gemini_vision", _mock_gemini_valid_report)
     patient_id = create_test_patient_in_db()
     headers = {"Authorization": f"Bearer {create_access_token({'sub': patient_id, 'role': 'patient'})}"}
     img_path = get_sample_report_path()
@@ -297,3 +317,65 @@ def test_verify_without_confirm_rejected():
     res = client.put(f"/api/reports/{report_id}/verify", json=reject_payload, headers=headers)
     assert res.status_code == 400
     assert "confirmation" in res.json()["detail"].lower()
+
+
+def test_non_lab_report_image_strictly_rejected_no_fake_values():
+    """
+    Uploading a sharp non-medical image (e.g., random photo / grocery receipt) MUST be
+    rejected with HTTP 422 NotALabReport instead of fabricating fake biomarkers.
+    """
+    import cv2
+    from app.services.ocr_service import _normalize_gemini_response, NotALabReportError
+
+    # 1. Create a sharp non-medical image with high Laplacian variance (passes blur check!)
+    img = np.full((600, 800, 3), 255, dtype=np.uint8)
+    cv2.putText(img, "PIZZA PALACE MENU", (80, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.8, (0, 0, 0), 3)
+    cv2.putText(img, "Large Pepperoni - Rs 1800", (80, 260), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 2)
+    cv2.putText(img, "Garlic Bread - Rs 450", (80, 340), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 2)
+    cv2.rectangle(img, (40, 40), (760, 560), (0, 0, 0), 4)
+    ok, png_buf = cv2.imencode(".png", img)
+    assert ok
+
+    patient_id = create_test_patient_in_db()
+    headers = {"Authorization": f"Bearer {create_access_token({'sub': patient_id, 'role': 'patient'})}"}
+    res = client.post(
+        "/api/reports/upload",
+        data={"patient_id": patient_id},
+        files={"file": ("pizza_menu.png", png_buf.tobytes(), "image/png")},
+        headers=headers,
+    )
+    assert res.status_code == 422, res.text
+    detail = res.json()["detail"]
+    assert detail["error"] == "NotALabReport"
+
+    # 2. Verify Gemini Vision parser rejects is_lab_report=False cleanly
+    with pytest.raises(NotALabReportError):
+        _normalize_gemini_response({
+            "is_lab_report": False,
+            "detected_document_type": "selfie / person photo",
+            "rejection_reason": "This image is a personal selfie, not a medical lab report.",
+            "biomarkers": [],
+        })
+
+    # 3. Verify Gemini Vision parser extracts ONLY real printed biomarkers when is_lab_report=True
+    parsed = _normalize_gemini_response({
+        "is_lab_report": True,
+        "detected_document_type": "diagnostic laboratory report",
+        "rejection_reason": "",
+        "lab_name": "Chughtai Lab",
+        "report_type": "Complete Blood Count (CBC)",
+        "biomarkers": [
+            {
+                "marker_name": "Haemoglobin",
+                "extracted_value": 14.1,
+                "unit": "g/dL",
+                "reference_range": "13.0 - 17.0",
+                "risk_flag": "normal",
+                "confidence_score": 0.97,
+            }
+        ],
+    })
+    assert parsed["lab_name"] == "Chughtai Lab"
+    assert len(parsed["biomarkers"]) == 1
+    assert parsed["biomarkers"][0].marker_name == "Hemoglobin"
+    assert parsed["biomarkers"][0].extracted_value == 14.1
