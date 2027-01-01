@@ -18,6 +18,7 @@ HealthSync Hybrid Vision AI + Strict OCR Lab Report Extraction Service
 import base64
 import json
 import logging
+import os
 import re
 import urllib.error
 import urllib.request
@@ -703,6 +704,24 @@ def _normalize_gemini_response(parsed: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+_last_gemini_status: str = "not_called"
+
+
+def get_gemini_diagnostics() -> Dict[str, Any]:
+    """Safe, secret-free diagnostic status for /health."""
+    api_key = (
+        os.getenv("GEMINI_API_KEY")
+        or os.getenv("GOOGLE_API_KEY")
+        or settings.GEMINI_API_KEY
+        or ""
+    ).strip()
+    return {
+        "configured": bool(api_key),
+        "model": (settings.GEMINI_MODEL or "gemini-2.5-flash").strip(),
+        "last_status": _last_gemini_status if api_key else "not_configured",
+    }
+
+
 def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]]:
     """
     Calls Google Gemini Vision REST API (HTTPS 443) to:
@@ -711,8 +730,15 @@ def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]
     Returns None only if GEMINI_API_KEY is not set or the API is unreachable (allowing strict OCR fallback).
     Raises NotALabReportError immediately when Gemini identifies a non-report image.
     """
-    api_key = (settings.GEMINI_API_KEY or "").strip()
+    global _last_gemini_status
+    api_key = (
+        os.getenv("GEMINI_API_KEY")
+        or os.getenv("GOOGLE_API_KEY")
+        or settings.GEMINI_API_KEY
+        or ""
+    ).strip()
     if not api_key:
+        _last_gemini_status = "not_configured"
         return None
 
     jpeg_bytes = _prepare_jpeg_for_vision(image_cv)
@@ -745,27 +771,33 @@ def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]
         "4. Return pure JSON only, with no markdown fences."
     )
 
-    body = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt},
-                    {"inlineData": {"mimeType": "image/jpeg", "data": b64_img}},
-                ]
-            }
-        ],
-        "generationConfig": {
-            "temperature": 0.0,
-            "responseMimeType": "application/json",
-        },
-    }
-
     models_to_try = [settings.GEMINI_MODEL.strip() or "gemini-2.5-flash"]
-    if "gemini-2.0-flash" not in models_to_try:
-        models_to_try.append("gemini-2.0-flash")
+    for fallback_model in ("gemini-2.5-flash-lite", "gemini-2.0-flash"):
+        if fallback_model not in models_to_try:
+            models_to_try.append(fallback_model)
 
     last_err = None
     for model_name in models_to_try:
+        gen_config: Dict[str, Any] = {
+            "temperature": 0.0,
+            "responseMimeType": "application/json",
+        }
+        # Disable slow thinking tokens on 2.5 Flash models so structured OCR finishes in ~2s
+        if "2.5" in model_name:
+            gen_config["thinkingConfig"] = {"thinkingBudget": 0}
+
+        body = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": prompt},
+                        {"inlineData": {"mimeType": "image/jpeg", "data": b64_img}},
+                    ]
+                }
+            ],
+            "generationConfig": gen_config,
+        }
+
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
         req = urllib.request.Request(
             url,
@@ -778,26 +810,30 @@ def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]
                 raw_payload = json.loads(resp.read().decode("utf-8"))
             candidates = raw_payload.get("candidates") or []
             if not candidates:
+                _last_gemini_status = f"empty_candidates:{model_name}"
                 continue
             parts = candidates[0].get("content", {}).get("parts", [])
             text_out = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
-            # Strip accidental markdown fences if any
             if text_out.startswith("```"):
                 text_out = re.sub(r"^```(?:json)?\s*", "", text_out)
                 text_out = re.sub(r"\s*```$", "", text_out)
             parsed = json.loads(text_out)
+            _last_gemini_status = f"ok:{model_name}"
             return _normalize_gemini_response(parsed)
         except NotALabReportError:
+            _last_gemini_status = f"rejected_non_report:{model_name}"
             raise
         except urllib.error.HTTPError as exc:
             err_body = exc.read().decode("utf-8", errors="ignore")[:250]
             logger.warning("Gemini model %s HTTP %s: %s", model_name, exc.code, err_body)
+            _last_gemini_status = f"http_{exc.code}:{model_name}"
             last_err = exc
-            if exc.code in (400, 401, 403):
-                # Invalid API key -> stop retrying other models, fall back cleanly
+            if exc.code in (401, 403):
+                # Invalid / unauthorized API key -> stop retrying other models
                 break
         except Exception as exc:
             logger.warning("Gemini model %s failed: %s", model_name, exc)
+            _last_gemini_status = f"error_{type(exc).__name__}:{model_name}"
             last_err = exc
 
     if last_err:

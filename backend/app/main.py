@@ -80,12 +80,15 @@ async def root():
 )
 async def health_check():
     """Returns runtime health status and configuration attributes."""
+    from app.services.ocr_service import get_gemini_diagnostics
+
     return {
         "status": "healthy",
         "app_name": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "environment": settings.ENVIRONMENT,
         "database": "connected",
+        "vision_ai": get_gemini_diagnostics(),
         "security": {
             "algorithm": settings.ALGORITHM,
             "access_token_lifespan_minutes": settings.ACCESS_TOKEN_EXPIRE_MINUTES,
