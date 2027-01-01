@@ -705,6 +705,7 @@ def _normalize_gemini_response(parsed: Dict[str, Any]) -> Dict[str, Any]:
 
 
 _last_gemini_status: str = "not_called"
+_discovered_gemini_model: Optional[str] = None
 
 
 def get_gemini_diagnostics() -> Dict[str, Any]:
@@ -717,9 +718,38 @@ def get_gemini_diagnostics() -> Dict[str, Any]:
     ).strip()
     return {
         "configured": bool(api_key),
-        "model": (settings.GEMINI_MODEL or "gemini-2.5-flash").strip(),
+        "model": _discovered_gemini_model or (settings.GEMINI_MODEL or "gemini-2.5-flash").strip(),
         "last_status": _last_gemini_status if api_key else "not_configured",
     }
+
+
+def _discover_active_gemini_flash_models(api_key: str) -> List[str]:
+    """Queries Google's /v1beta/models endpoint to dynamically discover active Flash vision models."""
+    url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
+    req = urllib.request.Request(url, headers={"x-goog-api-key": api_key}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        flash_models: List[str] = []
+        other_models: List[str] = []
+        for m in payload.get("models") or []:
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods:
+                continue
+            name = str(m.get("name") or "").replace("models/", "").strip()
+            low = name.lower()
+            if not name or "embedding" in low or "tts" in low or "audio" in low or "image-generation" in low:
+                continue
+            if "flash" in low:
+                flash_models.append(name)
+            elif "gemini" in low:
+                other_models.append(name)
+        # Prefer newest stable flash models first
+        flash_models.sort(reverse=True)
+        return (flash_models + other_models)[:4]
+    except Exception as exc:
+        logger.warning("Gemini model discovery failed: %s", exc)
+        return []
 
 
 def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]]:
@@ -727,10 +757,11 @@ def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]
     Calls Google Gemini Vision REST API (HTTPS 443) to:
       1. Classify whether the image is a real diagnostic laboratory report.
       2. Extract ONLY the printed biomarkers, values, units, ranges, lab name, and panel type.
+    Automatically discovers active Flash models if a configured model ID returns 404.
     Returns None only if GEMINI_API_KEY is not set or the API is unreachable (allowing strict OCR fallback).
     Raises NotALabReportError immediately when Gemini identifies a non-report image.
     """
-    global _last_gemini_status
+    global _last_gemini_status, _discovered_gemini_model
     api_key = (
         os.getenv("GEMINI_API_KEY")
         or os.getenv("GOOGLE_API_KEY")
@@ -771,20 +802,24 @@ def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]
         "4. Return pure JSON only, with no markdown fences."
     )
 
-    models_to_try = [settings.GEMINI_MODEL.strip() or "gemini-2.5-flash"]
-    for fallback_model in ("gemini-2.5-flash-lite", "gemini-2.0-flash"):
-        if fallback_model not in models_to_try:
-            models_to_try.append(fallback_model)
+    models_to_try: List[str] = []
+    for candidate in (
+        _discovered_gemini_model,
+        settings.GEMINI_MODEL.strip() or "gemini-2.5-flash",
+        "gemini-flash-latest",
+        "gemini-2.5-flash-lite",
+    ):
+        if candidate and candidate not in models_to_try:
+            models_to_try.append(candidate)
 
+    attempts: List[str] = []
     last_err = None
-    for model_name in models_to_try:
-        gen_config: Dict[str, Any] = {
-            "temperature": 0.0,
-            "responseMimeType": "application/json",
-        }
-        # Disable slow thinking tokens on 2.5 Flash models so structured OCR finishes in ~2s
-        if "2.5" in model_name:
-            gen_config["thinkingConfig"] = {"thinkingBudget": 0}
+    discovered_extra = False
+    idx = 0
+
+    while idx < len(models_to_try):
+        model_name = models_to_try[idx]
+        idx += 1
 
         body = {
             "contents": [
@@ -795,14 +830,20 @@ def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]
                     ]
                 }
             ],
-            "generationConfig": gen_config,
+            "generationConfig": {
+                "temperature": 0.0,
+                "responseMimeType": "application/json",
+            },
         }
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
         req = urllib.request.Request(
             url,
             data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
             method="POST",
         )
         try:
@@ -810,7 +851,7 @@ def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]
                 raw_payload = json.loads(resp.read().decode("utf-8"))
             candidates = raw_payload.get("candidates") or []
             if not candidates:
-                _last_gemini_status = f"empty_candidates:{model_name}"
+                attempts.append(f"{model_name}:empty")
                 continue
             parts = candidates[0].get("content", {}).get("parts", [])
             text_out = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
@@ -818,26 +859,40 @@ def _extract_with_gemini_vision(image_cv: np.ndarray) -> Optional[Dict[str, Any]
                 text_out = re.sub(r"^```(?:json)?\s*", "", text_out)
                 text_out = re.sub(r"\s*```$", "", text_out)
             parsed = json.loads(text_out)
+            _discovered_gemini_model = model_name
             _last_gemini_status = f"ok:{model_name}"
             return _normalize_gemini_response(parsed)
         except NotALabReportError:
+            _discovered_gemini_model = model_name
             _last_gemini_status = f"rejected_non_report:{model_name}"
             raise
         except urllib.error.HTTPError as exc:
-            err_body = exc.read().decode("utf-8", errors="ignore")[:250]
-            logger.warning("Gemini model %s HTTP %s: %s", model_name, exc.code, err_body)
-            _last_gemini_status = f"http_{exc.code}:{model_name}"
+            err_body = exc.read().decode("utf-8", errors="ignore")
+            reason = ""
+            try:
+                err_json = json.loads(err_body)
+                reason = str(err_json.get("error", {}).get("status") or err_json.get("error", {}).get("message") or "")[:90]
+            except Exception:
+                reason = err_body[:90]
+            logger.warning("Gemini model %s HTTP %s: %s", model_name, exc.code, reason)
+            attempts.append(f"{model_name}:http_{exc.code}({reason})")
             last_err = exc
             if exc.code in (401, 403):
                 # Invalid / unauthorized API key -> stop retrying other models
                 break
+            if exc.code == 404 and not discovered_extra:
+                discovered_extra = True
+                for dm in _discover_active_gemini_flash_models(api_key):
+                    if dm not in models_to_try:
+                        models_to_try.append(dm)
         except Exception as exc:
             logger.warning("Gemini model %s failed: %s", model_name, exc)
-            _last_gemini_status = f"error_{type(exc).__name__}:{model_name}"
+            attempts.append(f"{model_name}:{type(exc).__name__}")
             last_err = exc
 
+    _last_gemini_status = " | ".join(attempts[-4:]) if attempts else "failed"
     if last_err:
-        logger.warning("Falling back to strict local OCR after Gemini error: %s", last_err)
+        logger.warning("Falling back to strict local OCR after Gemini error: %s", _last_gemini_status)
     return None
 
 
