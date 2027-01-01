@@ -142,19 +142,26 @@ class _HealthTimelineScreenState extends State<HealthTimelineScreen> {
             final rec = Map<String, dynamic>.from(recItem);
             final ts = DateTime.tryParse(rec['created_at']?.toString() ?? '') ?? DateTime.now();
             final docName = rec['doctor_name']?.toString() ?? 'Consulting Physician';
+            final recType = rec['rec_type']?.toString() ?? 'Clinical Recommendation';
+            final rawUrg = (rec['urgency_level'] ?? rec['urgency'] ?? 'Medium').toString().trim().toUpperCase();
+            final urgBadgeType = (rawUrg == 'HIGH' || rawUrg == 'CRITICAL')
+                ? 'alert'
+                : (rawUrg == 'LOW' ? 'normal' : 'teal');
             entries.add(
               TimelineEntry(
                 id: rec['recommendation_id']?.toString() ?? '',
                 date: '${DateFormat('MMM dd, yyyy').format(ts)} · $docName',
-                title: 'Clinical Recommendation',
+                title: recType,
                 subtitle: rec['clinical_notes']?.toString() ?? '',
                 monthGroup: DateFormat('MMMM yyyy').format(ts).toUpperCase(),
                 type: TimelineItemType.doctorRec,
                 dotChar: 'R',
-                badges: const [
-                  {'label': 'CLINICAL ADVICE', 'type': 'teal'}
+                badges: [
+                  {'label': recType.toUpperCase(), 'type': 'teal'},
+                  {'label': rawUrg == 'MED' ? 'MEDIUM' : rawUrg, 'type': urgBadgeType},
                 ],
                 doctorName: docName,
+                priority: rawUrg,
                 timestamp: ts,
               ),
             );

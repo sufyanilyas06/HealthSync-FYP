@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/api_client.dart';
+import '../../../core/services/notification_monitor_service.dart';
 import '../../widgets/status_badge.dart';
 
 enum RecFilter { all, unread, highPriority }
@@ -11,8 +12,9 @@ class DoctorRecommendationItem {
   final String doctorName;
   final String doctorInitials;
   final String specialty;
+  final String recType;
   final String date;
-  final String urgency; // 'HIGH', 'MED', 'LOW'
+  final String urgency; // 'HIGH', 'MEDIUM', 'LOW'
   final String clinicalNotes;
   final String? followUpDate;
   bool isUnread;
@@ -22,6 +24,7 @@ class DoctorRecommendationItem {
     required this.doctorName,
     required this.doctorInitials,
     required this.specialty,
+    required this.recType,
     required this.date,
     required this.urgency,
     required this.clinicalNotes,
@@ -72,7 +75,12 @@ class _DoctorRecommendationsScreenState
           if (mounted) {
             setState(() {
               _recommendations.clear();
+              final seenIds = <String>[];
               for (var item in list) {
+                final recId = item['recommendation_id']?.toString() ??
+                    item['id']?.toString() ??
+                    'rec-${DateTime.now().millisecondsSinceEpoch}';
+                seenIds.add(recId);
                 final docName = item['doctor_name']?.toString() ?? 'Consulting Physician';
                 final initials = docName
                     .split(' ')
@@ -80,18 +88,22 @@ class _DoctorRecommendationsScreenState
                     .map((s) => s[0])
                     .take(2)
                     .join();
+                final normalizedUrgency = NotificationMonitorService.normalizeUrgency(
+                  item['urgency_level'] ?? item['urgency'],
+                );
                 _recommendations.add(
                   DoctorRecommendationItem(
-                    id: item['recommendation_id']?.toString() ??
-                        item['id']?.toString() ??
-                        'rec-${DateTime.now().millisecondsSinceEpoch}',
+                    id: recId,
                     doctorName: docName,
                     doctorInitials: initials.isEmpty ? 'DR' : initials.toUpperCase(),
                     specialty: item['doctor_specialty']?.toString() ??
                         item['specialty']?.toString() ??
                         'Clinical Specialist',
+                    recType: item['rec_type']?.toString().trim().isNotEmpty == true
+                        ? item['rec_type'].toString().trim()
+                        : 'Follow-up Test',
                     date: (item['created_at']?.toString() ?? '').split('T').first,
-                    urgency: (item['urgency'] ?? 'HIGH').toString().toUpperCase(),
+                    urgency: normalizedUrgency,
                     clinicalNotes: item['clinical_notes']?.toString() ?? item['notes']?.toString() ?? '',
                     followUpDate: item['follow_up_date'] != null
                         ? 'Follow-up: ${item['follow_up_date']}'
@@ -100,6 +112,7 @@ class _DoctorRecommendationsScreenState
                   ),
                 );
               }
+              NotificationMonitorService.instance.markSeen(seenIds);
             });
           }
         }
@@ -301,6 +314,7 @@ class _DoctorRecommendationsScreenState
       case 'HIGH':
         badgeVariant = StatusBadgeVariant.alert;
         break;
+      case 'MEDIUM':
       case 'MED':
         badgeVariant = StatusBadgeVariant.borderline;
         break;
@@ -310,146 +324,187 @@ class _DoctorRecommendationsScreenState
         break;
     }
 
-    final isDimmed = rec.urgency == 'LOW' && !rec.isUnread;
+    IconData typeIcon;
+    switch (rec.recType) {
+      case 'Medication Adj.':
+        typeIcon = Icons.medication_outlined;
+        break;
+      case 'Lifestyle Advice':
+        typeIcon = Icons.directions_run_rounded;
+        break;
+      case 'Referral':
+        typeIcon = Icons.local_hospital_outlined;
+        break;
+      case 'General Note':
+        typeIcon = Icons.sticky_note_2_outlined;
+        break;
+      case 'Follow-up Test':
+      default:
+        typeIcon = Icons.biotech_outlined;
+        break;
+    }
 
-    return Opacity(
-      opacity: isDimmed ? 0.75 : 1.0,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.n200, width: 1),
-          boxShadow: const [
-            BoxShadow(
-              color: Color.fromRGBO(26, 46, 53, 0.05),
-              offset: Offset(0, 1),
-              blurRadius: 3,
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header (.rec-header)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Doctor Initials Avatar (.rec-avatar)
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(
-                    color: AppColors.t100,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Text(
-                      rec.doctorInitials,
-                      style: GoogleFonts.dmSans(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.t700,
-                      ),
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.n200, width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color.fromRGBO(26, 46, 53, 0.05),
+            offset: Offset(0, 1),
+            blurRadius: 3,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header (.rec-header)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Doctor Initials Avatar (.rec-avatar)
+              Container(
+                width: 36,
+                height: 36,
+                decoration: const BoxDecoration(
+                  color: AppColors.t100,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    rec.doctorInitials,
+                    style: GoogleFonts.dmSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.t700,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+              ),
+              const SizedBox(width: 10),
 
-                // Doctor Info & Date (.rec-meta)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              rec.doctorName,
-                              style: GoogleFonts.dmSans(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.n900,
-                              ),
+              // Doctor Info & Date (.rec-meta)
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            rec.doctorName,
+                            style: GoogleFonts.dmSans(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.n900,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          StatusBadge(
-                            label: rec.urgency,
-                            variant: badgeVariant,
-                            fontSize: 9.5,
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${rec.date} · ${rec.specialty}',
-                        style: GoogleFonts.dmSans(
-                          fontSize: 11,
-                          color: AppColors.n500,
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Unread dot
-                if (rec.isUnread)
-                  GestureDetector(
-                    onTap: () => _markAsRead(rec),
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      margin: const EdgeInsets.only(top: 6),
-                      decoration: const BoxDecoration(
-                        color: AppColors.t600,
-                        shape: BoxShape.circle,
-                      ),
+                        const SizedBox(width: 6),
+                        StatusBadge(
+                          label: rec.urgency,
+                          variant: badgeVariant,
+                          fontSize: 9.5,
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                        ),
+                      ],
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            // Clinical Notes Text (.rec-text)
-            Text(
-              rec.clinicalNotes,
-              style: GoogleFonts.dmSans(
-                fontSize: 12.5,
-                color: AppColors.n700,
-                height: 1.6,
-              ),
-            ),
-
-            // Follow-up Date Tag (.mtag.mtag-t)
-            if (rec.followUpDate != null) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.t100,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.event_outlined, size: 12, color: AppColors.t800),
-                    const SizedBox(width: 5),
+                    const SizedBox(height: 2),
                     Text(
-                      rec.followUpDate!,
+                      '${rec.date} · ${rec.specialty}',
                       style: GoogleFonts.dmSans(
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.t800,
+                        color: AppColors.n500,
                       ),
                     ),
                   ],
                 ),
               ),
+
+              // Unread dot
+              if (rec.isUnread)
+                GestureDetector(
+                  onTap: () => _markAsRead(rec),
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.only(top: 6),
+                    decoration: const BoxDecoration(
+                      color: AppColors.t600,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
             ],
+          ),
+          const SizedBox(height: 8),
+
+          // Recommendation Type Pill
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: AppColors.t50,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: AppColors.t200),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(typeIcon, size: 12, color: AppColors.t700),
+                const SizedBox(width: 4),
+                Text(
+                  rec.recType,
+                  style: GoogleFonts.dmSans(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.t800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          // Clinical Notes Text (.rec-text)
+          Text(
+            rec.clinicalNotes,
+            style: GoogleFonts.dmSans(
+              fontSize: 12.5,
+              color: AppColors.n700,
+              height: 1.6,
+            ),
+          ),
+
+          // Follow-up Date Tag (.mtag.mtag-t)
+          if (rec.followUpDate != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.t100,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.event_outlined, size: 12, color: AppColors.t800),
+                  const SizedBox(width: 5),
+                  Text(
+                    rec.followUpDate!,
+                    style: GoogleFonts.dmSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.t800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

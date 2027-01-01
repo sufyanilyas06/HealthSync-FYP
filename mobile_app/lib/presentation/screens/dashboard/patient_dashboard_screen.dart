@@ -14,6 +14,7 @@ import '../advice/doctor_recommendations_screen.dart';
 import '../profile/patient_profile_screen.dart';
 import '../../../core/services/network_service.dart';
 import '../../../core/services/api_client.dart';
+import '../../../core/services/notification_monitor_service.dart';
 
 /// HealthSync Mobile Patient Dashboard Screen
 /// Fully dynamic, database-driven implementation of s-dashboard.
@@ -48,6 +49,7 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
   void initState() {
     super.initState();
     _loadDashboardData();
+    NotificationMonitorService.instance.start();
   }
 
   String get _greeting {
@@ -1019,9 +1021,26 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 6),
-                                  const StatusBadge(
-                                    label: 'CLINICAL ADVICE',
-                                    variant: StatusBadgeVariant.teal,
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      StatusBadge(
+                                        label: (_recommendations.first['rec_type']?.toString() ?? 'CLINICAL ADVICE').toUpperCase(),
+                                        variant: StatusBadgeVariant.teal,
+                                      ),
+                                      Builder(
+                                        builder: (_) {
+                                          final urg = NotificationMonitorService.normalizeUrgency(
+                                            _recommendations.first['urgency_level'] ?? _recommendations.first['urgency'],
+                                          );
+                                          final variant = urg == 'HIGH'
+                                              ? StatusBadgeVariant.alert
+                                              : (urg == 'MEDIUM' ? StatusBadgeVariant.borderline : StatusBadgeVariant.normal);
+                                          return StatusBadge(label: urg, variant: variant);
+                                        },
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),

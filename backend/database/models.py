@@ -7,6 +7,7 @@ Supports PostgreSQL (Supabase) in production and SQLite in local fallback.
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
+    Boolean,
     Column,
     Integer,
     String,
@@ -496,6 +497,12 @@ class ClinicalRecommendation(Base):
         nullable=True,
         doc="Recommendation category"
     )
+    notify_immediately = Column(
+        Boolean,
+        default=True,
+        nullable=False,
+        doc="Whether to trigger an immediate heads-up alert on patient mobile app"
+    )
     follow_up_date = Column(
         Date,
         nullable=True,
@@ -523,6 +530,7 @@ class ClinicalRecommendation(Base):
             "clinical_notes": self.clinical_notes,
             "urgency_level": self.urgency_level or "Medium",
             "rec_type": self.rec_type or "Follow-up Test",
+            "notify_immediately": bool(self.notify_immediately if self.notify_immediately is not None else True),
             "follow_up_date": self.follow_up_date.isoformat() if self.follow_up_date else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

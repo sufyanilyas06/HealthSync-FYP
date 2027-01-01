@@ -463,14 +463,18 @@ async def get_patient_dashboard_data(
     for r in recs:
         doc = r.doctor
         doc_name = doc.full_name if doc else "Consulting Physician"
+        raw_urgency = (getattr(r, "urgency_level", None) or "Medium").strip()
         recs_payload.append({
             "recommendation_id": str(r.recommendation_id),
             "doctor_name": doc_name,
             "specialty": doc.specialization if doc else "Clinical Specialist",
             "clinical_notes": r.clinical_notes,
+            "rec_type": getattr(r, "rec_type", None) or "Follow-up Test",
+            "urgency_level": raw_urgency,
+            "urgency": raw_urgency.upper(),
+            "notify_immediately": bool(getattr(r, "notify_immediately", True)),
             "follow_up_date": r.follow_up_date.isoformat() if r.follow_up_date else None,
             "created_at": r.created_at.strftime("%b %d, %Y") if r.created_at else "Recent",
-            "urgency": "HIGH",
         })
 
     return {

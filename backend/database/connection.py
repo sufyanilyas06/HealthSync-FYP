@@ -61,6 +61,7 @@ def init_db():
         "ALTER TABLE doctors ADD COLUMN password_hash VARCHAR(255)",
         "ALTER TABLE clinical_recommendations ADD COLUMN urgency_level VARCHAR(20) DEFAULT 'Medium'",
         "ALTER TABLE clinical_recommendations ADD COLUMN rec_type VARCHAR(40) DEFAULT 'Follow-up Test'",
+        "ALTER TABLE clinical_recommendations ADD COLUMN notify_immediately BOOLEAN DEFAULT TRUE NOT NULL",
         "ALTER TABLE patients ADD COLUMN failed_pin_attempts INTEGER DEFAULT 0 NOT NULL",
         "ALTER TABLE patients ADD COLUMN pin_locked_until TIMESTAMP WITH TIME ZONE",
         "ALTER TABLE otp_verifications ADD COLUMN email VARCHAR(255)",

@@ -3,7 +3,9 @@ package com.example.healthsync_mobile
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.telephony.SmsManager
@@ -15,26 +17,63 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
-    private val CHANNEL = "com.healthsync.mobile/sms"
-    private val SMS_PERM_REQUEST_CODE = 1001
+    private val SMS_CHANNEL = "com.healthsync.mobile/sms"
+    private val NOTIF_CHANNEL = "com.healthsync.mobile/notifications"
+    private val PERM_REQUEST_CODE = 1001
+    private val NOTIF_PERM_REQUEST_CODE = 1002
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+        // 1. Clinical Push / Heads-Up Notification Channel (Instagram-style banner)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIF_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestNotificationPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                NOTIF_PERM_REQUEST_CODE
+                            )
+                            result.success(false)
+                        } else {
+                            result.success(true)
+                        }
+                    } else {
+                        result.success(true)
+                    }
+                }
+                "showClinicalNotification" -> {
+                    val notifId = call.argument<Int>("id") ?: (System.currentTimeMillis() % 100000).toInt()
+                    val title = call.argument<String>("title") ?: "New Doctor Recommendation"
+                    val body = call.argument<String>("body") ?: "Your physician has sent new clinical advice."
+                    val subText = call.argument<String>("subText") ?: "HealthSync Clinical Alert"
+                    val urgency = call.argument<String>("urgency") ?: "MEDIUM"
+
+                    try {
+                        showClinicalHeadsUpNotification(notifId, title, body, subText, urgency)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // 2. Legacy SMS Channel (retained for backwards compatibility)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SMS_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "requestSmsPermissions" -> {
                     val permsNeeded = mutableListOf<String>()
-                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-                        permsNeeded.add(Manifest.permission.SEND_SMS)
-                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             permsNeeded.add(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     }
                     if (permsNeeded.isNotEmpty()) {
-                        ActivityCompat.requestPermissions(this, permsNeeded.toTypedArray(), SMS_PERM_REQUEST_CODE)
+                        ActivityCompat.requestPermissions(this, permsNeeded.toTypedArray(), PERM_REQUEST_CODE)
                         result.success(false)
                     } else {
                         result.success(true)
@@ -48,8 +87,6 @@ class MainActivity : FlutterFragmentActivity() {
 
                     var simDispatched = false
                     var simError: String? = null
-
-                    // 1. Dispatch real SMS via SIM card SmsManager if permission granted
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
                         try {
                             val smsManager: SmsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -63,25 +100,11 @@ class MainActivity : FlutterFragmentActivity() {
                         } catch (e: Exception) {
                             simError = e.message
                         }
-                    } else {
-                        ActivityCompat.requestPermissions(
-                            this,
-                            arrayOf(Manifest.permission.SEND_SMS),
-                            SMS_PERM_REQUEST_CODE
-                        )
                     }
-
-                    // 2. Also post a high-priority system notification banner as instant backup
-                    var notificationDispatched = false
-                    try {
-                        showOtpSystemNotification(otpCode, phoneNumber)
-                        notificationDispatched = true
-                    } catch (_: Exception) {}
-
                     result.success(
                         mapOf(
                             "sim_sent" to simDispatched,
-                            "notification_sent" to notificationDispatched,
+                            "notification_sent" to false,
                             "error" to simError
                         )
                     )
@@ -91,34 +114,60 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun showOtpSystemNotification(otpCode: String, phoneNumber: String) {
-        val channelId = "healthsync_sim_otp_channel"
+    private fun showClinicalHeadsUpNotification(
+        notifId: Int,
+        title: String,
+        body: String,
+        subText: String,
+        urgency: String
+    ) {
+        val channelId = "healthsync_doctor_recommendations_v1"
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "HealthSync SIM OTP Verification",
+                "Doctor Recommendations",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Delivers 6-digit security verification codes"
+                description = "Immediate heads-up alerts when your doctor sends clinical recommendations"
                 enableVibration(true)
+                enableLights(true)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             }
             notificationManager.createNotificationChannel(channel)
         }
 
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pendingIntent = PendingIntent.getActivity(this, notifId, launchIntent, pendingFlags)
+
+        val accentColor = when (urgency.uppercase()) {
+            "HIGH", "CRITICAL" -> 0xFFC44D4D.toInt()
+            "MEDIUM", "MED" -> 0xFFE6A23C.toInt()
+            else -> 0xFF2B7A8C.toInt()
+        }
+
         val builder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(android.R.drawable.sym_action_chat)
-            .setContentTitle("HealthSync · SIM OTP ($phoneNumber)")
-            .setContentText("Your verification code is $otpCode. Valid for 5 minutes.")
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText("Your HealthSync 6-digit verification code is: $otpCode\nSent to $phoneNumber · Valid for 5 minutes.")
-            )
+            .setSmallIcon(applicationInfo.icon)
+            .setColor(accentColor)
+            .setSubText(subText)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
 
-        notificationManager.notify(8402, builder.build())
+        notificationManager.notify(notifId, builder.build())
     }
 }

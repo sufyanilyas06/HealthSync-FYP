@@ -83,6 +83,7 @@ class RecommendationCreateRequest(BaseModel):
     follow_up_date: Optional[date] = Field(None, description="Suggested follow-up clinic visit date")
     urgency_level: str = Field("Medium", description="Low, Medium, or High priority")
     rec_type: str = Field("Follow-up Test", description="Category of recommendation")
+    notify_immediately: bool = Field(True, description="Trigger immediate heads-up notification on patient app")
     patient_fcm_token: Optional[str] = Field(None, description="Optional target device push notification token")
 
 
@@ -98,6 +99,7 @@ class RecommendationResponse(BaseModel):
     clinical_notes: str
     urgency_level: str = "Medium"
     rec_type: str = "Follow-up Test"
+    notify_immediately: bool = True
     follow_up_date: Optional[date] = None
     created_at: datetime
     notification_dispatched: bool = False

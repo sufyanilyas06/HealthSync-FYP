@@ -388,9 +388,10 @@ def get_patient_clinical_summary(
             clinical_notes=r.clinical_notes,
             urgency_level=getattr(r, "urgency_level", None) or "Medium",
             rec_type=getattr(r, "rec_type", None) or "Follow-up Test",
+            notify_immediately=bool(getattr(r, "notify_immediately", True)),
             follow_up_date=r.follow_up_date,
             created_at=r.created_at or now,
-            notification_dispatched=True
+            notification_dispatched=bool(getattr(r, "notify_immediately", True))
         )
         for r in recs
     ]
@@ -444,6 +445,7 @@ def create_clinical_recommendation(
         )
 
     # 3. Persist Recommendation Entity (SDS 5.2.6)
+    should_notify = bool(payload.notify_immediately)
     recommendation = ClinicalRecommendation(
         recommendation_id=uuid.uuid4(),
         patient_id=payload.patient_id,
@@ -451,20 +453,25 @@ def create_clinical_recommendation(
         clinical_notes=payload.clinical_notes,
         urgency_level=payload.urgency_level or "Medium",
         rec_type=payload.rec_type or "Follow-up Test",
+        notify_immediately=should_notify,
         follow_up_date=payload.follow_up_date
     )
     db.add(recommendation)
     db.commit()
     db.refresh(recommendation)
 
-    # 4. Trigger Push Notification to Patient (US-16)
+    # 4. Trigger Push Notification to Patient (US-16) when enabled
     follow_up_str = payload.follow_up_date.strftime("%d-%b-%Y") if payload.follow_up_date else None
-    notify_res = send_recommendation_alert(
-        patient_fcm_token=payload.patient_fcm_token,
-        doctor_name=doctor.full_name,
-        notes_preview=payload.clinical_notes,
-        follow_up_date=follow_up_str
-    )
+    if should_notify:
+        notify_res = send_recommendation_alert(
+            patient_fcm_token=payload.patient_fcm_token or "patient_mobile_device",
+            doctor_name=doctor.full_name,
+            notes_preview=payload.clinical_notes,
+            follow_up_date=follow_up_str
+        )
+        dispatched = bool(notify_res.get("dispatched", True))
+    else:
+        dispatched = False
 
     return RecommendationResponse(
         recommendation_id=recommendation.recommendation_id,
@@ -475,9 +482,10 @@ def create_clinical_recommendation(
         clinical_notes=recommendation.clinical_notes,
         urgency_level=recommendation.urgency_level or "Medium",
         rec_type=recommendation.rec_type or "Follow-up Test",
+        notify_immediately=should_notify,
         follow_up_date=recommendation.follow_up_date,
         created_at=recommendation.created_at or datetime.now(timezone.utc),
-        notification_dispatched=notify_res.get("dispatched", False)
+        notification_dispatched=dispatched
     )
 
 
@@ -535,9 +543,10 @@ def get_patient_recommendations(
             clinical_notes=r.clinical_notes,
             urgency_level=getattr(r, "urgency_level", None) or "Medium",
             rec_type=getattr(r, "rec_type", None) or "Follow-up Test",
+            notify_immediately=bool(getattr(r, "notify_immediately", True)),
             follow_up_date=r.follow_up_date,
             created_at=r.created_at or datetime.now(timezone.utc),
-            notification_dispatched=True
+            notification_dispatched=bool(getattr(r, "notify_immediately", True))
         ))
 
     return results

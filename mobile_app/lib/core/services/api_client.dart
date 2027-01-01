@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../database/sqlite_manager.dart';
 import 'network_service.dart';
+import 'notification_monitor_service.dart';
 
 /// HealthSync Production API Client
 /// Connects mobile app to FastAPI backend with automatic JWT bearer injection,
@@ -329,6 +330,7 @@ class ApiClient {
   }
 
   Future<void> clearAuth() async {
+    await NotificationMonitorService.instance.stop(clearSeen: true);
     await clearTokens();
     try {
       await SQLiteManager.instance.clearAllCache();
