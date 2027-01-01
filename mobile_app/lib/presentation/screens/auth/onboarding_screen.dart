@@ -118,6 +118,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.white,
         elevation: 0,
+        titleSpacing: 20,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/images/healthsync_mark.png',
+              height: 26,
+              fit: BoxFit.contain,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'HealthSync',
+              style: GoogleFonts.dmSans(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.t900,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ],
+        ),
         actions: [
           // English / Urdu language switch pill
           GestureDetector(
@@ -186,20 +207,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           const SizedBox(height: 12),
-                          // Large icon container (100x100, radius 28, background t50)
-                        Container(
-                          width: 100,
-                          height: 100,
-                          decoration: BoxDecoration(
-                            color: AppColors.t50,
-                            borderRadius: BorderRadius.circular(28),
-                          ),
-                          child: const Icon(
-                            Icons.monitor_heart_outlined,
-                            size: 52,
-                            color: AppColors.t600,
-                          ),
-                        ),
+                          // Official HealthSync Logo on welcome slide, clinical emblem on feature slides
+                          if (index == 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                              decoration: BoxDecoration(
+                                color: AppColors.t50.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: AppColors.t100),
+                              ),
+                              child: Image.asset(
+                                'assets/images/healthsync_logo.png',
+                                height: 96,
+                                fit: BoxFit.contain,
+                              ),
+                            )
+                          else
+                            Container(
+                              width: 100,
+                              height: 100,
+                              decoration: BoxDecoration(
+                                color: AppColors.t50,
+                                borderRadius: BorderRadius.circular(28),
+                              ),
+                              child: Icon(
+                                index == 1
+                                    ? Icons.medical_services_outlined
+                                    : Icons.verified_user_outlined,
+                                size: 48,
+                                color: AppColors.t600,
+                              ),
+                            ),
                         const SizedBox(height: 24),
 
                         // Title

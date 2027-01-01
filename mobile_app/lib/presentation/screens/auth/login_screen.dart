@@ -351,21 +351,27 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Brand Heart Pulse Logo (5-tap opens hidden dev server URL config)
+                // Official HealthSync Brand Logo (5-tap opens hidden dev server URL config)
                 GestureDetector(
                   onTap: _onLogoTapped,
                   child: Container(
-                    width: 68,
-                    height: 68,
+                    width: 82,
+                    height: 82,
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                    ),
-                    child: const Icon(
-                      Icons.favorite_outline_rounded,
                       color: Colors.white,
-                      size: 32,
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Image.asset(
+                      'assets/images/healthsync_mark.png',
+                      fit: BoxFit.contain,
                     ),
                   ),
                 ),

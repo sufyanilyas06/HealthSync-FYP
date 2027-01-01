@@ -301,8 +301,20 @@ class _PinLockScreenState extends State<PinLockScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.favorite_outline_rounded, color: AppColors.t400, size: 18),
-                      const SizedBox(width: 6),
+                      Container(
+                        width: 28,
+                        height: 28,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Image.asset(
+                          'assets/images/healthsync_mark.png',
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Text(
                         'HealthSync',
                         style: GoogleFonts.dmSans(
