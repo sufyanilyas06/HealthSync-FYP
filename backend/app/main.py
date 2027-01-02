@@ -16,7 +16,7 @@ if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
 from app.config import settings
-from app.routers import auth_router, report_router, triage_router, doctor_router, account_router, linking_router
+from app.routers import auth_router, report_router, triage_router, doctor_router, account_router, linking_router, admin_router
 from database.connection import init_db
 
 # Ensure tables and safe column migrations are initialized immediately
@@ -64,6 +64,7 @@ app.include_router(report_router.router)
 app.include_router(triage_router.router)
 app.include_router(doctor_router.router)
 app.include_router(account_router.router)
+app.include_router(admin_router.router)
 
 
 @app.get("/", include_in_schema=False)

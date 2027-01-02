@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from app.main import app
 from database.connection import SessionLocal
-from database.models import DoctorPatientLink
+from database.models import Doctor, DoctorPatientLink
 
 client = TestClient(app)
 
@@ -41,12 +41,30 @@ def _register_doctor():
     })
     assert res.status_code == 201, res.text
     data = res.json()
+    assert data["verification_status"] == "pending"
+
+    # Simulate Super Admin approval so physician can authenticate into Doctor Portal
+    db = SessionLocal()
+    try:
+        doc_row = db.query(Doctor).filter(Doctor.doctor_id == uuid.UUID(data["user_id"])).first()
+        doc_row.verification_status = "approved"
+        db.commit()
+    finally:
+        db.close()
+
+    login_res = client.post("/api/auth/login", json={
+        "email": email,
+        "password": password,
+        "role": "doctor"
+    })
+    assert login_res.status_code == 200, login_res.text
+    ldata = login_res.json()
     return {
-        "doctor_id": data["user_id"],
+        "doctor_id": ldata["user_id"],
         "email": email,
         "pmdc": pmdc,
         "password": password,
-        "headers": {"Authorization": f"Bearer {data['jwt']}"}
+        "headers": {"Authorization": f"Bearer {ldata['jwt']}"}
     }
 
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DoctorApi } from '../api/client';
 
@@ -21,6 +21,27 @@ export default function DoctorLogin() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [errorKind, setErrorKind] = useState('error'); // 'error' | 'pending'
+  const [pendingPopup, setPendingPopup] = useState(null);
+
+  // Hidden Super Admin entry: 5 quick clicks on HealthSync logo opens /super-admin
+  const logoClickCountRef = useRef(0);
+  const logoClickTimerRef = useRef(null);
+
+  const handleHiddenLogoTap = () => {
+    logoClickCountRef.current += 1;
+    if (logoClickTimerRef.current) {
+      clearTimeout(logoClickTimerRef.current);
+    }
+    if (logoClickCountRef.current >= 5) {
+      logoClickCountRef.current = 0;
+      navigate('/super-admin');
+      return;
+    }
+    logoClickTimerRef.current = setTimeout(() => {
+      logoClickCountRef.current = 0;
+    }, 3500);
+  };
 
   const specialties = [
     'Endocrinology',
@@ -37,17 +58,27 @@ export default function DoctorLogin() {
     e.preventDefault();
     setIsLoading(true);
     setErrorMessage('');
+    setErrorKind('error');
 
     try {
       await DoctorApi.login(emailOrPmdc, password);
       navigate('/dashboard', { replace: true });
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setErrorMessage(
-        typeof detail === 'string'
-          ? detail
-          : 'Unable to sign in. Verify your email/PMDC ID and password, or register a new physician account.'
-      );
+      if (detail && typeof detail === 'object') {
+        if (detail.error === 'DoctorPendingVerification') {
+          setErrorKind('pending');
+        }
+        setErrorMessage(
+          detail.message || 'Your account cannot sign in right now. Please contact support.'
+        );
+      } else {
+        setErrorMessage(
+          typeof detail === 'string'
+            ? detail
+            : 'Unable to sign in. Verify your email/PMDC ID and password, or register a new physician account.'
+        );
+      }
     } finally {
       setIsLoading(false);
     }
@@ -62,9 +93,10 @@ export default function DoctorLogin() {
 
     setIsLoading(true);
     setErrorMessage('');
+    setErrorKind('error');
 
     try {
-      await DoctorApi.register({
+      const res = await DoctorApi.register({
         full_name: fullName,
         email: regEmail,
         password: regPassword,
@@ -72,13 +104,35 @@ export default function DoctorLogin() {
         specialization,
         clinic_name: clinicName,
       });
+
+      if (res?.requires_verification || res?.verification_status === 'pending') {
+        setPendingPopup({
+          full_name: fullName.trim(),
+          email: regEmail.trim(),
+          pmdc_number: pmdcNumber.trim(),
+          specialization,
+          clinic_name: clinicName.trim(),
+          message:
+            res?.message ||
+            'Your physician registration has been submitted for PMDC credential review. You will receive an email confirmation once our verification team approves your account.',
+        });
+        setEmailOrPmdc(regEmail.trim());
+        setPassword('');
+        setFullName('');
+        setRegEmail('');
+        setRegPassword('');
+        setPmdcNumber('');
+        setClinicName('');
+        return;
+      }
+
       navigate('/dashboard', { replace: true });
     } catch (err) {
       const detail = err.response?.data?.detail;
       setErrorMessage(
         typeof detail === 'string'
           ? detail
-          : 'Registration failed. Ensure your PMDC number and email are unique.'
+          : detail?.message || 'Registration failed. Ensure your PMDC number and email are unique.'
       );
     } finally {
       setIsLoading(false);
@@ -98,6 +152,7 @@ export default function DoctorLogin() {
           }}
         >
           <div
+            onClick={handleHiddenLogoTap}
             style={{
               width: '52px',
               height: '52px',
@@ -109,6 +164,7 @@ export default function DoctorLogin() {
               padding: '6px',
               boxShadow: '0 6px 18px rgba(0,0,0,0.22)',
               flexShrink: 0,
+              userSelect: 'none',
             }}
           >
             <img
@@ -277,15 +333,21 @@ export default function DoctorLogin() {
           {errorMessage && (
             <div
               style={{
-                padding: '10px 12px',
-                background: 'var(--e100)',
-                color: 'var(--e700)',
+                padding: '12px 14px',
+                background: errorKind === 'pending' ? '#fffbeb' : 'var(--e100)',
+                color: errorKind === 'pending' ? '#92400e' : 'var(--e700)',
                 borderRadius: 'var(--rmd)',
                 fontSize: '12.5px',
+                lineHeight: '1.5',
                 marginBottom: '16px',
-                border: '1px solid #fca5a5',
+                border: errorKind === 'pending' ? '1px solid #fcd34d' : '1px solid #fca5a5',
               }}
             >
+              {errorKind === 'pending' && (
+                <div style={{ fontWeight: '700', marginBottom: '3px', fontSize: '13px' }}>
+                  ⏳ Verification Pending
+                </div>
+              )}
               {errorMessage}
             </div>
           )}
@@ -421,7 +483,7 @@ export default function DoctorLogin() {
               </div>
 
               <button type="submit" className="btn bp btn-lg" disabled={isLoading} style={{ width: '100%', marginTop: '6px' }}>
-                {isLoading ? 'Creating Physician Account…' : 'Register & Enter Portal →'}
+                {isLoading ? 'Submitting Credentials…' : 'Submit for PMDC Verification →'}
               </button>
             </form>
           )}
@@ -430,14 +492,118 @@ export default function DoctorLogin() {
 
           <div style={{ background: 'var(--n50)', border: '1px solid var(--n200)', borderRadius: 'var(--rlg)', padding: '12px 14px' }}>
             <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--n500)', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: '4px' }}>
-              RBAC & Consent Enforcement
+              PMDC Verification &amp; 24h Consent Enforcement
             </div>
             <div style={{ fontSize: '12px', color: 'var(--n600)', lineHeight: '1.5' }}>
-              Physicians can only access records of patients who scan their live QR code. Sessions auto-expire after 24 hours.
+              New physician accounts are verified by our clinical team before portal access is activated. Patient records sync only via live QR consent and auto-expire after 24 hours.
             </div>
           </div>
         </div>
       </div>
+
+      {/* Registration Submitted — Pending Verification Popup Modal */}
+      {pendingPopup && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(10, 29, 36, 0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '18px',
+            zIndex: 1200,
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '460px',
+              background: '#ffffff',
+              borderRadius: '20px',
+              padding: '28px 26px',
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.30)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: '60px',
+                height: '60px',
+                borderRadius: '18px',
+                background: '#e6f7f4',
+                border: '1px solid #b2e8de',
+                margin: '0 auto 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '28px',
+              }}
+            >
+              🩺
+            </div>
+            <div
+              style={{
+                display: 'inline-block',
+                fontSize: '11px',
+                fontWeight: '700',
+                letterSpacing: '0.8px',
+                textTransform: 'uppercase',
+                color: '#b45309',
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                borderRadius: '999px',
+                padding: '4px 11px',
+                marginBottom: '10px',
+              }}
+            >
+              Pending Verification
+            </div>
+            <h2 style={{ margin: '0 0 8px 0', fontSize: '20px', fontWeight: '700', color: '#0f2730' }}>
+              Registration Request Received
+            </h2>
+            <p style={{ margin: '0 0 18px 0', fontSize: '13.5px', color: '#4d646b', lineHeight: 1.6 }}>
+              {pendingPopup.message}
+            </p>
+
+            <div
+              style={{
+                textAlign: 'left',
+                background: '#f5fafa',
+                border: '1px solid #d9eaec',
+                borderRadius: '12px',
+                padding: '12px 14px',
+                fontSize: '12.5px',
+                color: '#253f47',
+                marginBottom: '20px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '5px',
+              }}
+            >
+              <div><strong>Physician:</strong> {pendingPopup.full_name}</div>
+              <div><strong>Email:</strong> {pendingPopup.email}</div>
+              <div><strong>PMDC License:</strong> <span style={{ fontFamily: 'DM Mono, monospace', fontWeight: '700' }}>{pendingPopup.pmdc_number}</span></div>
+              <div><strong>Specialty:</strong> {pendingPopup.specialization}</div>
+              {pendingPopup.clinic_name && <div><strong>Clinic:</strong> {pendingPopup.clinic_name}</div>}
+            </div>
+
+            <button
+              type="button"
+              className="btn bp btn-lg"
+              onClick={() => {
+                setPendingPopup(null);
+                setMode('login');
+                setErrorMessage('');
+                setErrorKind('error');
+              }}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              Got It — Return to Sign In
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

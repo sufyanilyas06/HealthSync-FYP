@@ -218,7 +218,24 @@ def test_complete_e2e_patient_doctor_lifecycle(monkeypatch):
     })
     assert doc_reg_resp.status_code in [201, 200], f"Doctor registration failed: {doc_reg_resp.text}"
     doctor_id = doc_reg_resp.json()["user_id"]
-    doc_headers = {"Authorization": f"Bearer {doc_reg_resp.json()['jwt']}"}
+
+    # Super Admin approves newly registered doctor before login
+    from database.models import Doctor as DoctorModel
+    _db = SessionLocal()
+    try:
+        _doc = _db.query(DoctorModel).filter(DoctorModel.doctor_id == uuid.UUID(doctor_id)).first()
+        _doc.verification_status = "approved"
+        _db.commit()
+    finally:
+        _db.close()
+
+    doc_login_resp = client.post("/api/auth/login", json={
+        "email": doc_email,
+        "password": "DoctorSecret123!",
+        "role": "doctor"
+    })
+    assert doc_login_resp.status_code == 200, f"Doctor login after approval failed: {doc_login_resp.text}"
+    doc_headers = {"Authorization": f"Bearer {doc_login_resp.json()['jwt']}"}
 
     # Reverse QR Pairing: Doctor generates QR -> Patient scans & grants 24-hour consent
     doc_qr_resp = client.post("/api/linking/doctor/qr", headers=doc_headers)

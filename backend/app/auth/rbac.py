@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from jose import JWTError
 
 from app.auth.security import decode_token
+from app.config import settings
 from database.connection import get_db
 from database.models import Patient, Doctor
 
@@ -106,9 +107,14 @@ async def get_current_user(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Physician account not found or has been deactivated"
             )
+        if (doctor.verification_status or "approved") != "approved":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Physician account is not currently approved for clinical portal access."
+            )
         return {
             "user_id": str(doctor.doctor_id),
-            "email": doctor.full_name,  # Doctor identification
+            "email": doctor.email_address or doctor.full_name,
             "full_name": doctor.full_name,
             "pmdc_number": doctor.pmdc_number,
             "specialization": doctor.specialization,
@@ -152,3 +158,27 @@ def require_role(allowed_roles: List[str] | str):
         return current_user
 
     return role_checker
+
+
+async def get_current_super_admin(
+    payload: Dict[str, Any] = Depends(get_current_user_payload),
+) -> Dict[str, Any]:
+    """
+    Strictly enforces Super Admin JWT authentication locked to settings.SUPER_ADMIN_EMAIL.
+    """
+    role = payload.get("role")
+    email = (payload.get("email") or "").strip().lower()
+    expected_email = (settings.SUPER_ADMIN_EMAIL or "").strip().lower()
+
+    if role != "super_admin" or not expected_email or email != expected_email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Super Admin authorization required.",
+        )
+
+    return {
+        "user_id": payload.get("sub") or "super_admin",
+        "role": "super_admin",
+        "email": email,
+        "full_name": "HealthSync Super Admin",
+    }

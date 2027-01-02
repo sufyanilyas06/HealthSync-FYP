@@ -68,6 +68,10 @@ def init_db():
         "ALTER TABLE otp_verifications ADD COLUMN purpose VARCHAR(20) DEFAULT 'signup' NOT NULL",
         "ALTER TABLE otp_verifications ADD COLUMN attempts INTEGER DEFAULT 0 NOT NULL",
         "ALTER TABLE otp_verifications ADD COLUMN last_sent_at TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE doctors ADD COLUMN verification_status VARCHAR(20) DEFAULT 'approved' NOT NULL",
+        "ALTER TABLE doctors ADD COLUMN verified_at TIMESTAMP WITH TIME ZONE",
+        "ALTER TABLE doctors ADD COLUMN verified_by VARCHAR(255)",
+        "ALTER TABLE doctors ADD COLUMN rejection_reason TEXT",
     ]
     for stmt in migration_statements:
         try:

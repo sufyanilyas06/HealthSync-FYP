@@ -191,6 +191,9 @@ class TokenResponse(BaseModel):
     refresh_token: str = Field(..., description="HealthSync 7-day refresh token")
     token_type: str = "Bearer"
     expires_in: int = Field(3600, description="Access token expiration lifespan in seconds")
+    verification_status: Optional[str] = Field(None, description="Doctor verification status: pending | approved | rejected")
+    requires_verification: bool = Field(False, description="True when a new doctor awaits Super Admin approval")
+    message: Optional[str] = Field(None, description="Optional user-facing status message")
     profile: Optional[dict] = None
 
 

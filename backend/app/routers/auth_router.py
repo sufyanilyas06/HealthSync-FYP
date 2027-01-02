@@ -29,6 +29,7 @@ from app.auth.security import (
 from app.auth.rbac import get_current_user
 from app.services.email_service import (
     send_otp_email,
+    send_new_doctor_alert_to_admin,
     mask_email,
     EmailServiceNotConfiguredError,
     EmailDeliveryError,
@@ -184,16 +185,44 @@ async def register_user(
             password_hash=pwd_hash,
             pmdc_number=pmdc_clean,
             specialization=request.specialization.strip(),
-            clinic_name=request.clinic_name.strip() if request.clinic_name else None
+            clinic_name=request.clinic_name.strip() if request.clinic_name else None,
+            verification_status="pending",
         )
         db.add(new_doctor)
         db.commit()
         db.refresh(new_doctor)
 
-        user_id = str(new_doctor.doctor_id)
-        role = "doctor"
-        name = new_doctor.full_name
-        profile_dict = new_doctor.to_dict()
+        # Best-effort notification to Super Admin email (never blocks physician signup)
+        try:
+            admin_email = (settings.SUPER_ADMIN_EMAIL or "").strip()
+            if admin_email:
+                send_new_doctor_alert_to_admin(
+                    admin_email=admin_email,
+                    doctor_name=new_doctor.full_name,
+                    doctor_email=doc_email,
+                    pmdc_number=pmdc_clean,
+                    specialization=new_doctor.specialization,
+                    clinic_name=new_doctor.clinic_name or "",
+                )
+        except Exception:
+            pass
+
+        # Physicians MUST be verified & approved by Super Admin before receiving an active session JWT
+        return TokenResponse(
+            user_id=str(new_doctor.doctor_id),
+            role="doctor",
+            full_name=new_doctor.full_name,
+            jwt="",
+            refresh_token="",
+            expires_in=0,
+            verification_status="pending",
+            requires_verification=True,
+            message=(
+                "Your physician registration has been submitted for PMDC credential review. "
+                "You will receive an email confirmation once our verification team approves your account."
+            ),
+            profile=new_doctor.to_dict(),
+        )
 
     else:
         raise HTTPException(
@@ -297,6 +326,34 @@ async def login_user(
                         status_code=status.HTTP_401_UNAUTHORIZED,
                         detail="Invalid password. Please verify your credentials."
                     )
+            doc_status = (doctor.verification_status or "approved").lower()
+            if doc_status == "pending":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail={
+                        "error": "DoctorPendingVerification",
+                        "verification_status": "pending",
+                        "message": (
+                            "Your physician account is still under review by the HealthSync Verification Team. "
+                            "You will receive an email as soon as your PMDC credentials are approved."
+                        ),
+                    },
+                )
+            if doc_status == "rejected":
+                reason = (doctor.rejection_reason or "").strip()
+                reason_suffix = f" Reason: {reason}" if reason else ""
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail={
+                        "error": "DoctorRejected",
+                        "verification_status": "rejected",
+                        "rejection_reason": reason,
+                        "message": (
+                            f"Your physician registration was not approved by the verification team.{reason_suffix} "
+                            "Please contact HealthSync support for assistance."
+                        ),
+                    },
+                )
             user_id = str(doctor.doctor_id)
             full_name = doctor.full_name
             profile_dict = doctor.to_dict()

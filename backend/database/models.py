@@ -218,6 +218,28 @@ class Doctor(Base):
         nullable=True,
         doc="Affiliated clinic / hospital name"
     )
+    verification_status = Column(
+        String(20),
+        nullable=False,
+        default="pending",
+        index=True,
+        doc="Super Admin credential verification status ('pending', 'approved', 'rejected')"
+    )
+    verified_at = Column(
+        DateTime(timezone=True),
+        nullable=True,
+        doc="Timestamp when Super Admin approved or rejected this physician"
+    )
+    verified_by = Column(
+        String(255),
+        nullable=True,
+        doc="Super Admin email who reviewed this physician"
+    )
+    rejection_reason = Column(
+        Text,
+        nullable=True,
+        doc="Optional reason provided when a physician registration is rejected"
+    )
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -241,6 +263,10 @@ class Doctor(Base):
             "pmdc_number": self.pmdc_number,
             "specialization": self.specialization,
             "clinic_name": self.clinic_name,
+            "verification_status": self.verification_status or "approved",
+            "verified_at": self.verified_at.isoformat() if self.verified_at else None,
+            "verified_by": self.verified_by,
+            "rejection_reason": self.rejection_reason,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 

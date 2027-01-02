@@ -7,6 +7,7 @@ import DoctorDashboard from './pages/DoctorDashboard';
 import ClinicalSummary from './pages/ClinicalSummary';
 import AddRecommendation from './pages/AddRecommendation';
 import DoctorLogin from './pages/DoctorLogin';
+import SuperAdminPortal from './pages/SuperAdminPortal';
 import { isDoctorAuthenticated } from './api/client';
 
 function ProtectedRoute({ children }) {
@@ -19,6 +20,11 @@ function ProtectedRoute({ children }) {
 function AppLayout() {
   const location = useLocation();
   const isAuthPage = location.pathname === '/login';
+  const isSuperAdminPage = location.pathname === '/super-admin';
+
+  if (isSuperAdminPage) {
+    return <SuperAdminPortal />;
+  }
 
   if (isAuthPage) {
     if (isDoctorAuthenticated()) {

@@ -58,7 +58,8 @@ def create_test_doctor(name="Dr. Tariq Mahmood", specialty="Endocrinology") -> s
             full_name=f"{name} ({suffix})",
             pmdc_number=f"PMDC-{suffix}-A",
             specialization=specialty,
-            clinic_name="Shaukat Khanum Diagnostic Clinic"
+            clinic_name="Shaukat Khanum Diagnostic Clinic",
+            verification_status="approved"
         )
         db.add(doctor)
         db.commit()

@@ -60,6 +60,14 @@ class Settings(BaseSettings):
     # Multimodal Vision AI for Lab Report Classification & Extraction (Google Gemini Free Tier)
     GEMINI_API_KEY: str = Field(default=os.getenv("GEMINI_API_KEY", ""))
     GEMINI_MODEL: str = Field(default=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+
+    # Super Admin Physician Verification Portal (locked to single authorized email via real Email OTP)
+    SUPER_ADMIN_EMAIL: str = Field(
+        default=os.getenv("SUPER_ADMIN_EMAIL", "msufyanilyas66@gmail.com")
+    )
+    DOCTOR_PORTAL_URL: str = Field(
+        default=os.getenv("DOCTOR_PORTAL_URL", "https://health-sync-fyp-chi.vercel.app/login")
+    )
     
     # CORS Configuration
     CORS_ORIGINS: List[str] = [

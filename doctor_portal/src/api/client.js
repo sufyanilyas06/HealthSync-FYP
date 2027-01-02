@@ -25,11 +25,13 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Auto-redirect to /login if session JWT expires (401)
+// Auto-redirect to /login if Doctor session JWT expires (401)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && !error.config?.url?.includes('/auth/')) {
+    const reqUrl = error.config?.url || '';
+    const isAdminReq = reqUrl.includes('/admin/');
+    if (error.response?.status === 401 && !reqUrl.includes('/auth/') && !isAdminReq) {
       localStorage.removeItem('healthsync_doctor_token');
       localStorage.removeItem('healthsync_doctor_refresh');
       localStorage.removeItem('healthsync_doctor_profile');
@@ -89,7 +91,7 @@ export const DoctorApi = {
     return persistDoctorSession(response.data);
   },
 
-  // Real Doctor Registration with PMDC
+  // Real Doctor Registration with PMDC (enters 'pending' verification queue — no immediate login)
   async register({ full_name, email, password, pmdc_number, specialization, clinic_name }) {
     const response = await api.post('/auth/register', {
       role: 'doctor',
@@ -100,7 +102,11 @@ export const DoctorApi = {
       specialization: specialization.trim(),
       clinic_name: clinic_name ? clinic_name.trim() : null,
     });
-    return persistDoctorSession(response.data);
+    const data = response.data || {};
+    if (!data.requires_verification && data.jwt) {
+      return { ...persistDoctorSession(data), ...data };
+    }
+    return data;
   },
 
   // Generate 5-minute rotating Doctor Pairing QR code & 6-digit fallback code
@@ -129,6 +135,71 @@ export const DoctorApi = {
 
   async createRecommendation(payload) {
     const response = await api.post('/recommendations', payload);
+    return response.data;
+  },
+};
+
+// Dedicated Super Admin HTTP client (isolated token storage so Doctor & Admin sessions never mix)
+const adminApi = axios.create({
+  baseURL: API_BASE,
+  timeout: 45000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+adminApi.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem('healthsync_super_admin_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+export const SuperAdminApi = {
+  isAuthenticated() {
+    return Boolean(sessionStorage.getItem('healthsync_super_admin_token'));
+  },
+  getStoredEmail() {
+    return sessionStorage.getItem('healthsync_super_admin_email') || '';
+  },
+  clearSession() {
+    sessionStorage.removeItem('healthsync_super_admin_token');
+    sessionStorage.removeItem('healthsync_super_admin_email');
+  },
+  async getConfig() {
+    const response = await adminApi.get('/admin/auth/config');
+    return response.data;
+  },
+  async sendOtp() {
+    const response = await adminApi.post('/admin/auth/send-otp', {});
+    return response.data;
+  },
+  async verifyOtp(otpCode) {
+    const response = await adminApi.post('/admin/auth/verify-otp', {
+      otp_code: otpCode.trim(),
+    });
+    const data = response.data || {};
+    if (data.jwt) {
+      sessionStorage.setItem('healthsync_super_admin_token', data.jwt);
+      sessionStorage.setItem('healthsync_super_admin_email', data.email || '');
+    }
+    return data;
+  },
+  async getDoctors(statusFilter = 'all') {
+    const response = await adminApi.get('/admin/doctors', {
+      params: { status: statusFilter },
+    });
+    return response.data;
+  },
+  async approveDoctor(doctorId) {
+    const response = await adminApi.post(`/admin/doctors/${doctorId}/approve`, {});
+    return response.data;
+  },
+  async rejectDoctor(doctorId, reason = '') {
+    const response = await adminApi.post(`/admin/doctors/${doctorId}/reject`, {
+      reason: reason.trim(),
+    });
     return response.data;
   },
 };
