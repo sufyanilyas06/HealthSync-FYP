@@ -239,178 +239,6 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
     }
   }
 
-  void _showServerConfigDialog() {
-    final ipCtrl = TextEditingController(text: ApiClient.instance.currentBaseUrl);
-    bool isTesting = false;
-    String? testResult;
-    bool? testSuccess;
-
-    showDialog(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: AppColors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.t50,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.dns_outlined, color: AppColors.t600, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Server Configuration',
-                    style: GoogleFonts.dmSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.n900,
-                    ),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Enter your laptop or server IP running the HealthSync backend (port 8000):',
-                      style: GoogleFonts.dmSans(color: AppColors.n700, fontSize: 13),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: ipCtrl,
-                      style: GoogleFonts.dmMono(fontSize: 13.5, color: AppColors.n900),
-                      decoration: InputDecoration(
-                        hintText: 'http://192.168.100.51:8000',
-                        hintStyle: GoogleFonts.dmMono(color: AppColors.n400, fontSize: 13),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: AppColors.n300),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: isTesting
-                              ? null
-                              : () async {
-                                  setDialogState(() {
-                                    isTesting = true;
-                                    testResult = null;
-                                  });
-                                  final reachable = await NetworkService.instance.probeServer(
-                                    customUrl: ipCtrl.text.trim(),
-                                  );
-                                  setDialogState(() {
-                                    isTesting = false;
-                                    testSuccess = reachable;
-                                    testResult = reachable
-                                        ? 'Server online & responding (OK)'
-                                        : 'Connection refused or timeout';
-                                  });
-                                },
-                          icon: isTesting
-                              ? const SizedBox(
-                                  width: 12,
-                                  height: 12,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.network_check_rounded, size: 16),
-                          label: Text(
-                            isTesting ? 'Testing...' : 'Test Connection',
-                            style: GoogleFonts.dmSans(fontSize: 12),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            minimumSize: const Size(0, 32),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (testResult != null) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: testSuccess == true ? AppColors.s100 : AppColors.e100,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: testSuccess == true ? AppColors.s500 : AppColors.e500,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              testSuccess == true ? Icons.check_circle_outline : Icons.error_outline,
-                              size: 14,
-                              color: testSuccess == true ? AppColors.s700 : AppColors.e700,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                testResult!,
-                                style: GoogleFonts.dmSans(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: testSuccess == true ? AppColors.s700 : AppColors.e700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
-                  child: Text('Cancel', style: GoogleFonts.dmSans(color: AppColors.n600)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.t600,
-                    foregroundColor: AppColors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  onPressed: () async {
-                    final newUrl = ipCtrl.text.trim();
-                    if (newUrl.isNotEmpty) {
-                      await ApiClient.instance.updateBaseUrl(newUrl);
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Server URL updated to $newUrl'),
-                            backgroundColor: AppColors.t700,
-                          ),
-                        );
-                      }
-                    }
-                    if (dialogCtx.mounted) Navigator.pop(dialogCtx);
-                    _loadDashboardData();
-                  },
-                  child: Text('Save & Connect', style: GoogleFonts.dmSans(fontWeight: FontWeight.w600)),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -457,24 +285,6 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                         fontWeight: FontWeight.w600,
                         color: AppColors.n900,
                         letterSpacing: -0.2,
-                      ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: _showServerConfigDialog,
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      margin: const EdgeInsets.only(right: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.t50,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.t200, width: 0.8),
-                      ),
-                      child: const Icon(
-                        Icons.wifi_tethering_rounded,
-                        size: 18,
-                        color: AppColors.t700,
                       ),
                     ),
                   ),
@@ -552,9 +362,7 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                       ),
                       const SizedBox(width: 8),
                       GestureDetector(
-                        onTap: isServerOnly
-                            ? _showServerConfigDialog
-                            : () => NetworkService.instance.checkConnectivity(),
+                        onTap: () => NetworkService.instance.checkConnectivity(),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
@@ -566,7 +374,7 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
                             ),
                           ),
                           child: Text(
-                            isServerOnly ? 'Config IP' : 'Retry',
+                            'Retry',
                             style: GoogleFonts.dmSans(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
