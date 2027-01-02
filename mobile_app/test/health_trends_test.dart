@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:healthsync_mobile/presentation/screens/trends/health_trends_screen.dart';
 import 'package:healthsync_mobile/core/theme/app_theme.dart';
+import 'package:healthsync_mobile/core/utils/unit_formatter.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -106,5 +107,32 @@ void main() {
     await tester.tap(find.text('Malformed Marker'));
     await tester.pumpAndSettle();
     expect(find.text('RECORDED OBSERVATIONS (MALFORMED MARKER)'), findsOneWidget);
+  });
+
+  testWidgets('ScientificText & formatScientificUnit render mathematical superscripts with no caret',
+      (WidgetTester tester) async {
+    expect(formatScientificUnit('x10^9/l'), '×10⁹/L');
+    expect(formatScientificUnit('x10^12/l'), '×10¹²/L');
+    expect(formatScientificUnit('10^6/uL'), '10⁶/µL');
+    expect(formatScientificUnit('mm^3'), 'mm³');
+    expect(formatScientificUnit('g/dl'), 'g/dL');
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              ScientificText('125 x10^9/l'),
+              ScientificText('3.9 ×10¹²/L'),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('^'), findsNothing);
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
   });
 }

@@ -439,4 +439,20 @@ def test_chughtai_lab_cbc_tabular_parser_all_12_biomarkers():
     assert by_name["Lymphocytes"].extracted_value == 43.0
     assert by_name["Monocytes"].extracted_value == 6.0
     assert by_name["Eosinophils"].extracted_value == 2.0
+    assert by_name["Platelets"].unit == "×10⁹/L"
+    assert by_name["Red Blood Cell (RBC) Count"].unit == "×10¹²/L"
+    assert "^" not in by_name["Platelets"].unit
+    assert "^" not in by_name["Red Blood Cell (RBC) Count"].unit
+
+
+def test_scientific_unit_superscript_formatting():
+    from app.utils.unit_formatter import format_scientific_unit
+    assert format_scientific_unit("x10^9/l") == "×10⁹/L"
+    assert format_scientific_unit("x10^12/l") == "×10¹²/L"
+    assert format_scientific_unit("10^6/uL") == "10⁶/µL"
+    assert format_scientific_unit("mm^3") == "mm³"
+    assert format_scientific_unit("mL/min/1.73m^2") == "mL/min/1.73m²"
+    assert format_scientific_unit("g/dl") == "g/dL"
+    assert format_scientific_unit("×10⁹/L") == "×10⁹/L"
+
 

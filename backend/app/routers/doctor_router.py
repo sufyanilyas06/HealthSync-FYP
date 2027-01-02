@@ -43,6 +43,7 @@ from app.schemas.doctor_schemas import (
 )
 from app.services.notification_service import send_recommendation_alert
 from app.services.trend_service import generate_patient_delta_summary
+from app.utils.unit_formatter import format_scientific_unit, scale_reference_bounds_for_unit
 
 router = APIRouter(tags=["Doctor Portal & Clinical Recommendations"])
 
@@ -306,14 +307,19 @@ def get_patient_clinical_summary(
 
         for r in records:
             val = float(r.extracted_value)
+            pretty_unit = format_scientific_unit(r.unit)
             ref = refs.get(r.marker_name.lower().strip())
-            min_ref = float(ref.min_value) if ref else None
-            max_ref = float(ref.max_value) if ref else None
-            ref_str = f"{min_ref:g}–{max_ref:g} {ref.standard_unit}" if ref else "Standard"
+            raw_min = float(ref.min_value) if ref else None
+            raw_max = float(ref.max_value) if ref else None
+            min_ref, max_ref = scale_reference_bounds_for_unit(
+                raw_min, raw_max, ref.standard_unit if ref else None, pretty_unit
+            )
+            display_ref_unit = pretty_unit if (min_ref != raw_min) else (format_scientific_unit(ref.standard_unit) if ref else "")
+            ref_str = f"{min_ref:g}–{max_ref:g} {display_ref_unit}".strip() if ref else "Standard"
 
             marker_history.setdefault(r.marker_name, []).append({
                 "value": val,
-                "unit": r.unit,
+                "unit": pretty_unit,
                 "risk_flag": r.risk_flag,
                 "date": date_str,
                 "min_ref": min_ref,
@@ -326,7 +332,7 @@ def get_patient_clinical_summary(
                     abnormal_flags.append(AbnormalFlagItem(
                         marker_name=r.marker_name,
                         extracted_value=val,
-                        unit=r.unit,
+                        unit=pretty_unit,
                         risk_flag=r.risk_flag,
                         reference_range=ref_str,
                         recorded_at=date_str

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc, asc
 
 from database.models import Patient, LabReport, BiomarkerRecord, MedicalReference
+from app.utils.unit_formatter import format_scientific_unit
 from app.schemas.triage_schemas import (
     BiomarkerTrendResponse,
     TrendSeriesPoint,
@@ -48,7 +49,7 @@ def get_biomarker_time_series(
         ref_info = ReferenceRangeInfo(
             min_value=float(med_ref.min_value),
             max_value=float(med_ref.max_value),
-            standard_unit=med_ref.standard_unit,
+            standard_unit=format_scientific_unit(med_ref.standard_unit),
             assoc_specialty=med_ref.assoc_specialty
         )
         canonical_name = med_ref.marker_name
@@ -87,7 +88,7 @@ def get_biomarker_time_series(
             record_id=str(rec.record_id),
             timestamp=upload_ts.isoformat() if upload_ts else now.isoformat(),
             value=float(rec.extracted_value),
-            unit=rec.unit,
+            unit=format_scientific_unit(rec.unit),
             risk_flag=rec.risk_flag
         ))
 

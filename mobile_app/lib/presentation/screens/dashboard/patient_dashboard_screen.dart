@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/database/sqlite_manager.dart';
+import '../../../core/utils/unit_formatter.dart';
 import '../../widgets/custom_card.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/action_button.dart';
@@ -1098,22 +1099,30 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
 
   Widget _buildAbnormalBullet(String marker, String value, String target) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2.0),
-      child: RichText(
-        text: TextSpan(
-          text: '$marker: ',
-          style: GoogleFonts.dmSans(fontSize: 11.5, color: AppColors.e700),
-          children: [
-            TextSpan(
-              text: value,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+      padding: const EdgeInsets.only(bottom: 3.0),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '$marker: ',
+            style: GoogleFonts.dmSans(fontSize: 11.5, color: AppColors.e700),
+          ),
+          ScientificText(
+            value,
+            style: GoogleFonts.dmSans(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.e700,
             ),
-            TextSpan(
-              text: ' ($target)',
-              style: TextStyle(color: AppColors.e700.withOpacity(0.8)),
+          ),
+          ScientificText(
+            ' ($target)',
+            style: GoogleFonts.dmSans(
+              fontSize: 11.5,
+              color: AppColors.e700.withValues(alpha: 0.8),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1124,8 +1133,15 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(name, style: GoogleFonts.dmSans(fontSize: 12.5, color: AppColors.n800)),
-          Text(
+          Expanded(
+            child: Text(
+              name,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.dmSans(fontSize: 12.5, color: AppColors.n800),
+            ),
+          ),
+          const SizedBox(width: 8),
+          ScientificText(
             value,
             style: GoogleFonts.dmMono(
               fontSize: 13,

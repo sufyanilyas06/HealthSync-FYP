@@ -30,6 +30,7 @@ from app.services.image_preprocessor import (
     load_image_from_bytes
 )
 from app.services.ocr_service import analyze_lab_report_image, NotALabReportError
+from app.utils.unit_formatter import format_scientific_unit, scale_reference_bounds_for_unit
 
 router = APIRouter(prefix="/api", tags=["Report Ingestion & Verification (HITL)"])
 
@@ -414,9 +415,13 @@ async def get_patient_dashboard_data(
 
         for r in records:
             val = float(r.extracted_value)
+            pretty_unit = format_scientific_unit(r.unit)
             ref = refs.get(r.marker_name.lower().strip())
-            min_ref = float(ref.min_value) if ref else 0.0
-            max_ref = float(ref.max_value) if ref else 100.0
+            raw_min = float(ref.min_value) if ref else 0.0
+            raw_max = float(ref.max_value) if ref else 100.0
+            min_ref, max_ref = scale_reference_bounds_for_unit(
+                raw_min, raw_max, ref.standard_unit if ref else None, pretty_unit
+            )
             ref_str = f"{min_ref:g}–{max_ref:g}" if ref else "Standard"
 
             if r.risk_flag in ("low", "high", "critical"):
@@ -424,9 +429,9 @@ async def get_patient_dashboard_data(
                 if idx == 0:
                     abnormal_alerts.append({
                         "marker_name": r.marker_name,
-                        "value": f"{val:g} {r.unit}",
+                        "value": f"{val:g} {pretty_unit}",
                         "raw_value": val,
-                        "unit": r.unit,
+                        "unit": pretty_unit,
                         "reference_range": ref_str,
                         "risk_flag": r.risk_flag,
                     })
@@ -437,7 +442,7 @@ async def get_patient_dashboard_data(
                 "record_id": str(r.record_id),
                 "marker_name": r.marker_name,
                 "extracted_value": val,
-                "unit": r.unit,
+                "unit": pretty_unit,
                 "risk_flag": r.risk_flag,
                 "reference_range": ref_str,
                 "min_ref": min_ref,
@@ -446,7 +451,7 @@ async def get_patient_dashboard_data(
 
             marker_history.setdefault(r.marker_name, []).append({
                 "value": val,
-                "unit": r.unit,
+                "unit": pretty_unit,
                 "risk_flag": r.risk_flag,
                 "date": rep_date_str,
                 "timestamp": rep.upload_timestamp.isoformat() if rep.upload_timestamp else "",

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/database/sqlite_manager.dart';
+import '../../../core/utils/unit_formatter.dart';
 import '../../widgets/custom_card.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/action_button.dart';
@@ -369,16 +370,29 @@ class _OcrVerifyScreenState extends State<OcrVerifyScreen> {
                           padding: const EdgeInsets.symmetric(vertical: 6.0),
                           child: Row(
                             children: [
-                              // Test Name
+                              // Test Name + Formatted Scientific Unit
                               Expanded(
                                 flex: 4,
-                                child: Text(
-                                  item['marker_name'] ?? '',
-                                  style: GoogleFonts.dmSans(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.n800,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item['marker_name'] ?? '',
+                                      style: GoogleFonts.dmSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.n800,
+                                      ),
+                                    ),
+                                    if ((item['unit']?.toString() ?? '').isNotEmpty)
+                                      ScientificText(
+                                        formatScientificUnit(item['unit']?.toString()),
+                                        style: GoogleFonts.dmSans(
+                                          fontSize: 10,
+                                          color: AppColors.n500,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
 
@@ -419,8 +433,8 @@ class _OcrVerifyScreenState extends State<OcrVerifyScreen> {
                               // Reference Range
                               Expanded(
                                 flex: 3,
-                                child: Text(
-                                  item['reference_range'] ?? '',
+                                child: ScientificText(
+                                  item['reference_range']?.toString() ?? '',
                                   style: GoogleFonts.dmSans(
                                     fontSize: 10.5,
                                     color: AppColors.n500,

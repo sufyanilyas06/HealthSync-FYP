@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/database/sqlite_manager.dart';
+import '../../../core/utils/unit_formatter.dart';
 import '../../widgets/custom_card.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/action_button.dart';
@@ -505,7 +506,7 @@ class _HealthTrendsScreenState extends State<HealthTrendsScreen> {
 
   Widget _buildTrendsContent(Map<String, dynamic> info) {
     final String markerName = info['name']?.toString() ?? 'Biomarker';
-    final String unit = info['unit']?.toString() ?? '';
+    final String unit = formatScientificUnit(info['unit']?.toString() ?? '');
     final bool isAbnormal = info['isAbnormal'] == true;
     final String riskFlag = info['risk_flag']?.toString() ?? (isAbnormal ? 'high' : 'normal');
     final String statusText = info['status']?.toString() ?? (isAbnormal ? '↑ ABNORMAL' : '✓ Normal');
@@ -609,7 +610,7 @@ class _HealthTrendsScreenState extends State<HealthTrendsScreen> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
+                          ScientificText(
                             '${_formatMetric(latestValue)} $unit · Ref (${_formatMetric(minRef)}–${_formatMetric(maxRef)})',
                             style: GoogleFonts.dmSans(
                               fontSize: 11,
@@ -722,7 +723,7 @@ class _HealthTrendsScreenState extends State<HealthTrendsScreen> {
                     color: AppColors.n50,
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Text(
+                  child: ScientificText(
                     'Reference range shaded in green (${_formatMetric(minRef)}–${_formatMetric(maxRef)} $unit). Red dots indicate out-of-range values.',
                     style: GoogleFonts.dmSans(fontSize: 10.5, color: AppColors.n500),
                   ),
@@ -807,7 +808,7 @@ class _HealthTrendsScreenState extends State<HealthTrendsScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
+          ScientificText(
             val,
             style: GoogleFonts.dmMono(
               fontSize: 13,

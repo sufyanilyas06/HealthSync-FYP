@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Topbar from '../components/Topbar';
 import { DoctorApi } from '../api/client';
+import { ScientificText } from '../utils/unitFormatter';
 
 function formatRemaining(totalSeconds) {
   if (totalSeconds == null) return '24h Scoped';
@@ -238,10 +239,10 @@ export default function ClinicalSummary() {
                     {flag.marker_name} ({flag.risk_flag.toUpperCase()})
                   </div>
                   <div style={{ fontSize: '20px', fontWeight: '700', color: 'var(--e500)', lineHeight: '1.2' }}>
-                    {flag.extracted_value} {flag.unit}
+                    <ScientificText text={`${flag.extracted_value} ${flag.unit || ''}`} />
                   </div>
                   <div style={{ fontSize: '11.5px', color: 'var(--e700)', marginTop: '2px' }}>
-                    Reference: {flag.reference_range || 'Standard'}
+                    Reference: <ScientificText text={flag.reference_range || 'Standard'} />
                   </div>
                 </div>
               ))}
@@ -319,7 +320,7 @@ export default function ClinicalSummary() {
                       className="sp-val"
                       style={{ color: isAbn ? 'var(--e500)' : 'var(--s700)', fontSize: '12px' }}
                     >
-                      {sp.display_value}
+                      <ScientificText text={sp.display_value} />
                     </div>
                     <button
                       className="btn bg btn-sm"
@@ -500,7 +501,10 @@ export default function ClinicalSummary() {
               </div>
               {activeBiomarkerModal.minRef != null && activeBiomarkerModal.maxRef != null && (
                 <div style={{ fontSize: '12px', color: 'var(--s700)', marginBottom: '12px' }}>
-                  Reference Range: {activeBiomarkerModal.minRef}–{activeBiomarkerModal.maxRef} {activeBiomarkerModal.unit}
+                  Reference Range:{' '}
+                  <ScientificText
+                    text={`${activeBiomarkerModal.minRef}–${activeBiomarkerModal.maxRef} ${activeBiomarkerModal.unit || ''}`}
+                  />
                 </div>
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '18px' }}>
@@ -518,7 +522,7 @@ export default function ClinicalSummary() {
                   >
                     <span>{dt}</span>
                     <strong style={{ fontFamily: 'var(--m)' }}>
-                      {activeBiomarkerModal.points[idx]} {activeBiomarkerModal.unit}
+                      <ScientificText text={`${activeBiomarkerModal.points[idx]} ${activeBiomarkerModal.unit || ''}`} />
                     </strong>
                   </div>
                 ))}

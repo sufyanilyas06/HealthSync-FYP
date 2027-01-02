@@ -30,6 +30,7 @@ import numpy as np
 from app.config import settings
 from app.schemas.report_schemas import BiomarkerExtractedItem
 from app.services.image_preprocessor import preprocess_for_ocr, prepare_upscaled_ocr_image
+from app.utils.unit_formatter import format_scientific_unit
 
 logger = logging.getLogger("healthsync.ocr")
 
@@ -290,13 +291,13 @@ def match_biomarker_name(text: str) -> Optional[str]:
 
 
 def _normalize_unit_text(raw_unit: str) -> str:
-    """Normalizes minor OCR character slips in units (e.g. 'g/d1' -> 'g/dL', 'x10^9/1' -> 'x10^9/L')."""
+    """Normalizes minor OCR character slips in units and formats powers as true superscripts."""
     u = re.sub(r"\s+", "", raw_unit or "")
     low = u.lower()
     if re.fullmatch(r"x?10[\^\*°'\"~%]?12/[l1i]", low):
-        return "x10^12/L"
+        return "×10¹²/L"
     if re.fullmatch(r"x?10[\^\*°'\"~%]?9/[l1i]", low):
-        return "x10^9/L"
+        return "×10⁹/L"
     if low in ("g/dl", "g/d1"):
         return "g/dL"
     if low in ("mg/dl", "mg/d1"):
@@ -309,7 +310,7 @@ def _normalize_unit_text(raw_unit: str) -> str:
         return "U/L"
     if low in ("iu/l", "iu/1"):
         return "IU/L"
-    return u
+    return format_scientific_unit(u)
 
 
 def _default_unit_for_marker(matched_name: str, row_text: str) -> str:
@@ -326,9 +327,9 @@ def _default_unit_for_marker(matched_name: str, row_text: str) -> str:
     if matched_name == "MCH":
         return "pg"
     if matched_name == "Red Blood Cell (RBC) Count":
-        return "x10^12/L"
+        return "×10¹²/L"
     if matched_name in ("Platelets", "Total Leukocyte Count (TLC)"):
-        return "x10^9/L"
+        return "×10⁹/L"
     return "U/L"
 
 
@@ -660,7 +661,7 @@ def _normalize_gemini_response(parsed: Dict[str, Any]) -> Dict[str, Any]:
         if val_num < 0:
             continue
 
-        unit = str(bm.get("unit") or "units").strip()[:20] or "units"
+        unit = format_scientific_unit(str(bm.get("unit") or "units").strip())[:24] or "units"
         ref_range = bm.get("reference_range")
         ref_str = str(ref_range).strip() if ref_range not in (None, "", "null") else None
         flag = str(bm.get("risk_flag") or "normal").lower().strip()

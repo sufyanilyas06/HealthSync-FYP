@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/unit_formatter.dart';
 import '../../widgets/custom_card.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/action_button.dart';
@@ -96,14 +97,14 @@ class UploadSuccessScreen extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            Text(
+                            ScientificText(
                               displayVal.toString(),
                               style: GoogleFonts.dmMono(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: flag == 'high'
                                     ? AppColors.e500
-                                    : (flag == 'borderline'
+                                    : (flag == 'borderline' || flag == 'low'
                                         ? AppColors.w700
                                         : AppColors.s700),
                               ),
